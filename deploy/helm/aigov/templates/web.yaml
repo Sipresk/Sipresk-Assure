@@ -1,0 +1,20 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: aigov-web, labels: {app: aigov-web}}
+spec:
+  replicas: {{ .Values.replicas.web }}
+  selector: {matchLabels: {app: aigov-web}}
+  template:
+    metadata: {labels: {app: aigov-web}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 101}
+      containers:
+        - name: web
+          image: {{ .Values.image.web }}
+          ports: [{containerPort: 8080}]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web}
+spec: {selector: {app: aigov-web}, ports: [{port: 8080, targetPort: 8080}]}

@@ -1,0 +1,47 @@
+# Framework catalogue for the pilot. DADM requirements are created from seed/policies/dadm_v2.md
+# by the intake module; clause_keys gives each clause a stable requirement key. Wording is
+# illustrative, not official text.
+frameworks:
+  - {code: DADM, name_en: Directive on Automated Decision-Making, name_fr: Directive sur la prise de décisions automatisée, kind: core}
+  - {code: PSD, name_en: Policy on Service and Digital, name_fr: Politique sur les services et le numérique, kind: core}
+  - {code: AIS, name_en: AI Strategy for the Federal Public Service, name_fr: Stratégie en matière d'IA pour la fonction publique fédérale, kind: core}
+  - {code: ETH, name_en: AI ethics and responsibilities, name_fr: Éthique et responsabilités en matière d'IA, kind: core}
+  - {code: NIST, name_en: NIST AI Risk Management Framework (extension pack), name_fr: Cadre de gestion des risques de l'IA du NIST (module d'extension), kind: extension}
+
+dadm_source: policies/dadm_v2.md
+clause_keys:  # DADM clause number -> requirement key
+  "1": R-NOTICE
+  "2": R-EXPLAIN
+  "3": R-HUMAN
+  "4": R-PEER
+  "5": R-BIAS
+  "6": R-QUALITY
+  "7": R-AIA
+  "8": R-TRAIN
+  "9": R-GENAI
+
+fixed_requirements:  # frameworks without a source text in the pilot
+  - {key: R-INV, fw: PSD, clause_ref: "Inventory", title_en: Record the system in the departmental inventory, title_fr: Inscrire le système dans l'inventaire du ministère, min_level: 1}
+  - {key: R-TRANSP, fw: ETH, clause_ref: "Transparency", title_en: Document known limitations and error rates, title_fr: Documenter les limites connues et les taux d'erreur, min_level: 1}
+  - {key: R-AIS-OVERSIGHT, fw: AIS, clause_ref: "Human oversight", title_en: Name an accountable owner for each AI system, title_fr: Désigner un responsable pour chaque système d'IA, min_level: 1}
+  - {key: R-NIST-MAP-1, fw: NIST, clause_ref: "MAP 1.1", title_en: Document the intended purpose and context of use, title_fr: Documenter l'objectif prévu et le contexte d'utilisation, min_level: 1}
+
+controls:
+  - {key: CTL-NOTICE, req: R-NOTICE, type: doc, title_en: Notice appears on the client form and decision letter, title_fr: L'avis figure sur le formulaire et la lettre de décision,
+     rubric: "The evidence must mention automated, decision and notice."}
+  - {key: CTL-EXPLAIN, req: R-EXPLAIN, type: doc, title_en: Plain-language explanation is available for decisions, title_fr: Une explication en langage clair est disponible,
+     rubric: "The evidence must mention explanation and decision."}
+  - {key: CTL-HUMAN, req: R-HUMAN, type: doc, title_en: Workflow requires human sign-off on final decisions, title_fr: Le processus exige l'approbation d'une personne,
+     rubric: "The evidence must show officer, approve and final decision."}
+  - {key: CTL-PEER, req: R-PEER, type: doc, title_en: Independent peer review report on file, title_fr: Rapport d'examen par les pairs indépendant au dossier,
+     rubric: "The evidence must mention independent, peer review and findings."}
+  - {key: CTL-BIAS, req: R-BIAS, type: metric, metric: fair, title_en: Fairness metric stays at or above threshold, title_fr: La mesure d'équité reste au-dessus du seuil}
+  - {key: CTL-PERF, req: R-QUALITY, type: metric, metric: perf, title_en: Primary quality metric stays at or above the system threshold, title_fr: La mesure de qualité reste au-dessus du seuil du système}
+  - {key: CTL-AIA, req: R-AIA, type: aia, title_en: Final AIA results published on the Open Government Portal, title_fr: Résultats finaux de l'EIA publiés sur le Portail du gouvernement ouvert}
+  - {key: CTL-TRAIN, req: R-TRAIN, type: doc, title_en: Training records for operators, title_fr: Dossiers de formation des opérateurs,
+     rubric: "The evidence must mention training, completed and operators."}
+  - {key: CTL-INV, req: R-INV, type: auto, title_en: System has a complete registry record, title_fr: Le système a un dossier complet au registre}
+  - {key: CTL-LIMITS, req: R-TRANSP, type: doc, title_en: Model card lists known limitations and error rates, title_fr: La fiche du modèle indique les limites et les taux d'erreur,
+     rubric: "The evidence must mention limitations and error rate."}
+  - {key: CTL-OWNER, req: R-AIS-OVERSIGHT, type: auto, title_en: Accountable owner recorded, title_fr: Responsable inscrit}
+  - {key: CTL-NIST-MAP-1, req: R-NIST-MAP-1, type: auto, title_en: Intended purpose recorded, title_fr: Objectif prévu inscrit}

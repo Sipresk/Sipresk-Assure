@@ -1,0 +1,31 @@
+# Local pilot stack. Not a production deployment: see deploy/helm and docs/trl6-readiness.md.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: aigov
+      POSTGRES_USER: aigov
+      POSTGRES_PASSWORD: ${AIGOV_DB_PASSWORD:-change-me}
+    volumes: [dbdata:/var/lib/postgresql/data, ./deploy/sql:/docker-entrypoint-initdb.d:ro]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U aigov"], interval: 5s, retries: 10}
+
+  api:
+    build: ./backend
+    environment:
+      AIGOV_DATABASE_URL: postgresql+psycopg://aigov:${AIGOV_DB_PASSWORD:-change-me}@db:5432/aigov
+      AIGOV_AUTH_MODE: ${AIGOV_AUTH_MODE:-dev}
+      AIGOV_LLM_MODE: ${AIGOV_LLM_MODE:-mock}
+      AIGOV_LLM_BASE_URL: ${AIGOV_LLM_BASE_URL:-http://host.docker.internal:8001/v1}
+      AIGOV_LLM_MODEL: ${AIGOV_LLM_MODEL:-meta-llama/Llama-3.1-8B-Instruct}
+      AIGOV_PRIVACY_HMAC_KEY: ${AIGOV_PRIVACY_HMAC_KEY:-dev-only-key-change-me-please}
+    command: sh -c "python -m app.seed && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    depends_on: {db: {condition: service_healthy}}
+    ports: ["8000:8000"]
+
+  web:
+    build: ./web
+    depends_on: [api]
+    ports: ["8080:8080"]
+
+volumes:
+  dbdata:

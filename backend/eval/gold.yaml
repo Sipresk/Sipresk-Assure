@@ -1,0 +1,49 @@
+# Reference answers for the TRL 5 evaluation. In the pilot, two policy experts fill this in
+# independently from the official text; disagreements are settled before the run.
+requirements:   # expected structure per clause, for DADM v2 and v3
+  v2:
+    "1": {min_level: 2, languages: [en], threshold: null, genai_only: false}
+    "2": {min_level: 1, languages: [], threshold: null, genai_only: false}
+    "3": {min_level: 3, languages: [], threshold: null, genai_only: false}
+    "4": {min_level: 3, languages: [], threshold: null, genai_only: false}
+    "5": {min_level: 2, languages: [], threshold: 0.80, genai_only: false}
+    "6": {min_level: 1, languages: [], threshold: null, genai_only: false}
+    "7": {min_level: 1, languages: [], threshold: null, genai_only: false}
+    "8": {min_level: 2, languages: [], threshold: null, genai_only: false}
+  v3:
+    "1": {min_level: 2, languages: [en, fr], threshold: null, genai_only: false}
+    "4": {min_level: 2, languages: [], threshold: null, genai_only: false}
+    "5": {min_level: 2, languages: [], threshold: 0.85, genai_only: false}
+    "9": {min_level: 1, languages: [], threshold: null, genai_only: true}
+
+impact_v3:      # (system, control) pairs that must be reassessed after DADM v3
+  - [SYS-B, CTL-NOTICE]
+  - [SYS-B, CTL-PEER]
+  - [SYS-B, CTL-BIAS]
+  - [SYS-B, CTL-TRAIN]
+  - [SYS-B, CTL-GENAI]
+  - [SYS-C, CTL-NOTICE]
+  - [SYS-C, CTL-PEER]
+  - [SYS-C, CTL-BIAS]
+  - [SYS-C, CTL-TRAIN]
+  - [SYS-D, CTL-NOTICE]
+  - [SYS-D, CTL-PEER]
+  - [SYS-D, CTL-BIAS]
+  - [SYS-D, CTL-TRAIN]
+
+planted_gaps:   # results the platform must produce at the given step
+  initial:
+    - [SYS-B, CTL-TRAIN, unable]
+  after_v3:
+    - [SYS-C, CTL-NOTICE, partial]
+    - [SYS-D, CTL-BIAS, notmet]
+    - [SYS-C, CTL-BIAS, notmet]   # W06 value 0.84 is under the new 0.85 threshold
+    - [SYS-B, CTL-PEER, unable]
+    - [SYS-B, CTL-GENAI, unable]
+  week_7:
+    - [SYS-C, CTL-BIAS, notmet]
+  week_8:
+    - [SYS-B, CTL-PERF, notmet]
+  week_10:
+    - [SYS-C, CTL-BIAS, met]
+    - [SYS-B, CTL-PERF, met]

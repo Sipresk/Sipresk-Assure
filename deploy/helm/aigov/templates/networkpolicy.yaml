@@ -1,0 +1,13 @@
+{{- if .Values.networkPolicy.enabled }}
+# The API may only reach the database, the in-cluster LLM and DNS. No other egress.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: aigov-api-egress}
+spec:
+  podSelector: {matchLabels: {app: aigov-api}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app: postgres}}}]
+    - to: [{podSelector: {matchLabels: {app: vllm}}}]
+    - ports: [{port: 53, protocol: UDP}]
+{{- end }}

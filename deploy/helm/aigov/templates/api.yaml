@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: aigov-api, labels: {app: aigov-api}}
+spec:
+  replicas: {{ .Values.replicas.api }}
+  selector: {matchLabels: {app: aigov-api}}
+  template:
+    metadata: {labels: {app: aigov-api}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: api
+          image: {{ .Values.image.api }}
+          ports: [{containerPort: 8000}]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          env:
+            {{- range $k, $v := .Values.env }}
+            - {name: {{ $k }}, value: {{ $v | quote }}}
+            {{- end }}
+            - name: AIGOV_DATABASE_URL
+              valueFrom: {secretKeyRef: {name: {{ .Values.secrets.database }}, key: url}}
+            - name: AIGOV_PRIVACY_HMAC_KEY
+              valueFrom: {secretKeyRef: {name: {{ .Values.secrets.privacyKey }}, key: hmac}}
+            - name: AIGOV_LLM_API_KEY
+              valueFrom: {secretKeyRef: {name: {{ .Values.secrets.llm }}, key: api_key}}
+          readinessProbe: {httpGet: {path: /health, port: 8000}}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: api}
+spec: {selector: {app: aigov-api}, ports: [{port: 8000, targetPort: 8000}]}

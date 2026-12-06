@@ -1,0 +1,21 @@
+image:
+  api: registry.example.gc.ca/aigov/api:0.5.0
+  web: registry.example.gc.ca/aigov/web:0.5.0
+replicas: {api: 2, web: 2}
+# Secrets are referenced, never stored in values. Create them from your secret store.
+secrets:
+  database: aigov-db          # key: url
+  privacyKey: aigov-privacy   # key: hmac
+  llm: aigov-llm              # key: api_key
+env:
+  AIGOV_AUTH_MODE: oidc
+  AIGOV_OIDC_ISSUER: https://login.example.gc.ca/
+  AIGOV_OIDC_AUDIENCE: aigov
+  AIGOV_OIDC_JWKS_URL: https://login.example.gc.ca/keys
+  AIGOV_LLM_MODE: remote
+  AIGOV_LLM_BASE_URL: http://vllm.aigov.svc:8000/v1
+  AIGOV_LLM_MODEL: meta-llama/Llama-3.1-8B-Instruct
+  AIGOV_LLM_MAX_CLASSIFICATION: PROTECTED B
+  AIGOV_DATA_RESIDENCY_REGION: ca-central
+  AIGOV_ITSM: local
+networkPolicy: {enabled: true}
