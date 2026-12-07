@@ -56,23 +56,23 @@ requirements:
     R-REPORT: {min_level: 1}
     R-REPORT-FAIR: {min_level: 1}
 
-# Known gaps the platform must report. Real systems: the facts come from the published AIA results
+# Known gaps the platform must report. "partial|notmet" accepts either result (both report the gap). Real systems: the facts come from the published AIA results
 # and the CBSA peer review (see backend/seed/official/systems.yaml).
 planted_gaps:
   initial:
     - [SYS-B, CTL-TRAIN, unable]             # the only training evidence is a vague wiki page
     - [SYS-A, CTL-NOTICE, na]                # level I: no notice needed under the 2019 text
-    - [SYS-CBSA-CRES, CTL-DOCUMENT, partial] # AIA: no system version per decision, no change log
-    - [SYS-CBSA-CRES, CTL-BIAS-TEST, partial] # peer review: face comparison model not formally tested
+    - [SYS-CBSA-CRES, CTL-DOCUMENT, partial|notmet] # AIA: no system version per decision, no change log
+    - [SYS-CBSA-CRES, CTL-BIAS-TEST, partial|notmet] # peer review: face comparison model not formally tested
     - [SYS-CBSA-CRES, CTL-PEER, met]         # ESDC peer review published
     - [SYS-IRCC-WP, CTL-PEER, unable]        # no peer review in the files we hold
   after_2025:
     - [SYS-A, CTL-NOTICE, unable]
     - [SYS-A, CTL-APPROVAL, unable]
     - [SYS-C, CTL-GBA, unable]
-    - [SYS-IRCC-WP, CTL-DATA-GOV, partial]   # AIA Q34: no Privacy Impact Assessment
+    - [SYS-IRCC-WP, CTL-DATA-GOV, partial|notmet]   # AIA Q34: no Privacy Impact Assessment
     - [SYS-CBSA-CRES, CTL-DATA-GOV, met]
-    - [SYS-CBSA-CRES, CTL-DATAQ, partial]    # AIA: data quality fixes not documented
+    - [SYS-CBSA-CRES, CTL-DATAQ, partial|notmet]    # AIA: data quality fixes not documented
     - [SYS-CBSA-CRES, CTL-FEEDBACK, met]
     - [SYS-CBSA-CRES, CTL-APPROVAL, unable]  # approval now needed at level II
   week_7:

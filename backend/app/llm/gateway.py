@@ -41,6 +41,10 @@ VERDICTS = {"met": "met", "partial": "partial", "partially met": "partial", "not
             "not_met": "notmet", "unable": "unable", "unable to determine": "unable"}
 
 
+_CACHE: dict[tuple, list[dict]] = {}  # same question, same model and prompt -> reuse the samples
+_CACHE_MAX = 5000
+
+
 class LLMUnavailable(Exception):
     """The model endpoint did not give a usable answer."""
 
@@ -95,7 +99,9 @@ class LLMGateway:
     def _ask(self, task: str, system: str, user_text: str, key_fields: tuple[str, ...]) -> LLMAnswer:
         clean = self.guard.sanitize(user_text)  # raises PrivacyBlocked if the text must not leave
         samples, errors = [], []
-        for i in range(max(1, self.s.llm_samples)):
+        ck = (self.s.llm_mode, self.s.llm_base_url, self.s.llm_model, PROMPT_VERSIONS[task], self.s.llm_samples, clean.text)
+        cached = _CACHE.get(ck) if self.s.llm_mode != "mock" else None
+        for i in range(0 if cached else max(1, self.s.llm_samples)):
             if self.s.llm_mode == "mock":
                 samples.append(normalize(task, self._mock(task, clean.text)))
                 continue
@@ -103,6 +109,12 @@ class LLMGateway:
                 samples.append(normalize(task, self._remote(system, clean.text, i)))
             except (httpx.HTTPError, ValueError, KeyError) as e:
                 errors.append(str(e)[:200])
+        if cached:
+            samples = cached
+        elif samples and self.s.llm_mode != "mock":
+            if len(_CACHE) >= _CACHE_MAX:
+                _CACHE.clear()
+            _CACHE[ck] = samples
         if not samples:
             raise LLMUnavailable(f"No usable answer from {self.s.llm_model}: {errors[-1] if errors else 'unknown error'}")
         keys = [json.dumps({k: s.get(k) for k in key_fields}, sort_keys=True) for s in samples]

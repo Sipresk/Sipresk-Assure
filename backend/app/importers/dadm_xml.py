@@ -18,11 +18,11 @@ ROMAN = {1: "I", 2: "II", 3: "III", 4: "IV"}
 ROW_WORDS_FR = [
     ("notice", ("avis",)),
     ("explanation", ("explication",)),
-    ("peer review", ("expert qualifié", "experts qualifiés")),
+    ("peer review", ("expert qualifié", "experts qualifiés", "expertise requise")),
     ("gender", ("sexes plus",)),
     ("training", ("formation",)),
     ("contingency", ("urgence",)),
-    ("human", ("participation humaine", "intervention humaine")),
+    ("human", ("participation humaine", "intervention humaine", "personnel de participer")),
     ("approval", ("approbation",)),
 ]
 ROW_NAMES_FR = [("notice", "avis"), ("explanation", "explication"), ("peer review", "examen par les pairs"),
@@ -55,7 +55,7 @@ def appendix_c_levels(root, rows: dict | None = None) -> dict[str, int]:
     out: dict[str, int] = {}
     fr = _lang(root) == "fr"
     none = ("aucun", "aucune", "") if fr else ("none", "")
-    final = "décision finale" if fr else "final decision must be made by a human"
+    final = ("décision finale", "décision définitive") if fr else ("final decision must be made by a human",)
     app = next((a for a in root.iter("appendix") if a.get("anchor") == "C"), None)
     if app is None:
         return out
@@ -76,7 +76,7 @@ def appendix_c_levels(root, rows: dict | None = None) -> dict[str, int]:
         if not row:
             continue
         if row == "human":  # level I and II text allow full automation; the obligation starts where a human must decide
-            lvl = next((i + 1 for i, c in enumerate(cells) if final in c.lower()), 1)
+            lvl = next((i + 1 for i, c in enumerate(cells) if any(f in c.lower() for f in final)), 1)
         else:
             lvl = next((i + 1 for i, c in enumerate(cells)
                         if c.lower().strip(" .") not in none and not c.lower().startswith(none[0])), 4)

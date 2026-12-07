@@ -4,6 +4,9 @@
 #
 #   MODEL=Qwen/Qwen2.5-14B-Instruct TP=2 scripts/real-llm-eval.sh
 #
+# Llama models are gated on Hugging Face: accept the licence there and export HF_TOKEN first.
+# A full run makes about 300 model calls (repeated questions are cached), so it takes minutes.
+#
 # It runs the evaluation twice:
 #   level  - the clause text states the Appendix C level read by the parser (tests the pipeline)
 #   table  - the model gets the Appendix C row and must work out the level (tests the model)
@@ -25,6 +28,9 @@ fi
 curl -sf "http://localhost:$PORT/v1/models" >/dev/null || { echo "vLLM did not start; see vllm.log"; exit 1; }
 
 cd "$ROOT/backend"
+echo "== Quick check (7 questions)"
+AIGOV_LLM_MODE=remote AIGOV_LLM_BASE_URL="http://localhost:$PORT/v1" AIGOV_LLM_MODEL="$MODEL" \
+  python -m eval.check_llm || echo "Quick check found problems; the full run continues so you can see where."
 for mode in level table; do
   echo "== Appendix C as $mode"
   AIGOV_LLM_MODE=remote AIGOV_LLM_BASE_URL="http://localhost:$PORT/v1" AIGOV_LLM_MODEL="$MODEL" \

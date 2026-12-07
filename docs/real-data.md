@@ -52,7 +52,8 @@ system". The made-up records SYS-D and SYS-X are gone.
 Nothing in this workspace can reach a GPU or a model download site, so the real-model run has to
 happen on your own GPUs. Everything is ready:
 
-- `scripts/real-llm-eval.sh` starts vLLM and runs the evaluation twice: with the Appendix C level
+- `scripts/real-llm-eval.sh` starts vLLM, runs a 7-question quick check (`eval/check_llm.py`),
+  then runs the evaluation twice: with the Appendix C level
   stated (tests the pipeline) and with the Appendix C table only (tests whether the model can read
   the levels itself).
 - The remote path is tested end to end against a stand-in server (`eval/fake_llm_server.py`):
@@ -62,8 +63,8 @@ happen on your own GPUs. Everything is ready:
 
 The importer reads French TBS XML with the same rules, adds French clause text to each
 requirement, and checks that the English and French texts give the same Appendix C level (a
-mismatch lowers the draft confidence and is flagged). The two French files still need to be
-downloaded by hand (names in `SOURCES.md`).
+mismatch lowers the draft confidence and is flagged). The French 2025 text is loaded: all 27
+clauses and every Appendix C level match the English. The French 2019 text is still missing.
 
 ## Limits
 
@@ -71,4 +72,4 @@ downloaded by hand (names in `SOURCES.md`).
   evidence, so "unable to determine" often means "not in public documents".
 - The mock LLM judges evidence with keywords and simple negation. Results must be confirmed with a
   real model (see `trl5-validation-plan.md`).
-- The French DADM files are not in the repo yet (see above).
+- The French 2019 DADM text is not in the repo yet.

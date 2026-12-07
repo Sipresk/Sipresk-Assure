@@ -50,8 +50,8 @@ def main() -> dict:
         for s, ctl, want in gold["planted_gaps"][step]:
             f = state(s, ctl)
             got = f["state"] if f else "missing"
-            ok += got == want
-            if got != want:
+            ok += got in want.split("|")  # "partial|notmet": either one reports the gap
+            if got not in want.split("|"):
                 notes.append(f"{step}: {s} {ctl} expected {want}, got {got}")
         return ok, len(gold["planted_gaps"][step])
 

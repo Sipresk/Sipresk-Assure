@@ -21,9 +21,9 @@ Notes
   tool's own rules and questionnaire version. This matches the published results for 30 of 32 AIAs
   (and for both full exports: IRCC 52/35 level 2, CBSA 63/31 level 2). Where they differ, the
   published level is used and the difference is written to the audit log.
-- French DADM: put the two French XML files here with these names, and they load automatically:
-  `dadm-2025-06-24-fr.xml` (https://www.tbs-sct.canada.ca/pol/doc-fra.aspx?id=32592, XML view) and
-  `dadm-2019-archived-2023-04-24-fr.xml` (French archived version). Our workspace cannot reach the
-  TBS site, so these must be downloaded by hand.
+- French DADM: `dadm-2025-06-24-fr.xml` (https://www.tbs-sct.canada.ca/pol/doc-fra.aspx?id=32592,
+  XML version 4) is loaded. Its 27 clauses and Appendix C levels match the English text exactly.
+  The French 2019 archived text is not here yet; save it as `dadm-2019-archived-2023-04-24-fr.xml`
+  and it loads automatically.
 - Open Government Portal data is under the Open Government Licence - Canada. TBS policy text is
   reproduced for non-commercial use; check the Canada.ca terms before any commercial reuse.
