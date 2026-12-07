@@ -4,7 +4,7 @@ It answers with the platform's offline rules, so results equal the mock run. Use
 HTTP path, privacy guard, retries and voting before pointing the platform at a real model:
 
   python -m eval.fake_llm_server --port 8009 &
-  AIGOV_LLM_MODE=remote AIGOV_LLM_BASE_URL=http://localhost:8009/v1 AIGOV_LLM_MODEL=fake python -m eval.run_eval
+  AIGOV_LLM_MODE=remote AIGOV_LLM_PRESET=custom AIGOV_LLM_BASE_URL=http://localhost:8009/v1 AIGOV_LLM_MODEL=fake python -m eval.run_eval
 """
 from __future__ import annotations
 

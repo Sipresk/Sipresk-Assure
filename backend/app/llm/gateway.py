@@ -82,10 +82,15 @@ class LLMAnswer:
 
 
 class LLMGateway:
-    def __init__(self, guard: PrivacyGuard, settings=None, client: httpx.Client | None = None):
+    def __init__(self, guard: PrivacyGuard, settings=None, client: httpx.Client | None = None,
+                 model: str | None = None, base_url: str | None = None):
         self.s = settings or get_settings()
         self.guard = guard
         self.client = client  # tests pass an httpx.Client with a mock transport
+        if model is None:
+            from . import models
+            model, base_url = models.active(self.s)
+        self.model, self.base_url = model, base_url or self.s.llm_base_url
 
     # ---- public tasks -------------------------------------------------
     def extract_requirement(self, clause_text: str) -> LLMAnswer:
@@ -99,7 +104,7 @@ class LLMGateway:
     def _ask(self, task: str, system: str, user_text: str, key_fields: tuple[str, ...]) -> LLMAnswer:
         clean = self.guard.sanitize(user_text)  # raises PrivacyBlocked if the text must not leave
         samples, errors = [], []
-        ck = (self.s.llm_mode, self.s.llm_base_url, self.s.llm_model, PROMPT_VERSIONS[task], self.s.llm_samples, clean.text)
+        ck = (self.s.llm_mode, self.base_url, self.model, PROMPT_VERSIONS[task], self.s.llm_samples, clean.text)
         cached = _CACHE.get(ck) if self.s.llm_mode != "mock" else None
         for i in range(0 if cached else max(1, self.s.llm_samples)):
             if self.s.llm_mode == "mock":
@@ -116,7 +121,7 @@ class LLMGateway:
                 _CACHE.clear()
             _CACHE[ck] = samples
         if not samples:
-            raise LLMUnavailable(f"No usable answer from {self.s.llm_model}: {errors[-1] if errors else 'unknown error'}")
+            raise LLMUnavailable(f"No usable answer from {self.model}: {errors[-1] if errors else 'unknown error'}")
         keys = [json.dumps({k: s.get(k) for k in key_fields}, sort_keys=True) for s in samples]
         top, n = Counter(keys).most_common(1)[0]
         chosen = next(s for s, k in zip(samples, keys) if k == top)
@@ -125,19 +130,19 @@ class LLMGateway:
             value=restored,
             confidence=round(n / len(samples), 2),
             samples=samples,
-            model="mock-rules-1" if self.s.llm_mode == "mock" else self.s.llm_model,
+            model="mock-rules-1" if self.s.llm_mode == "mock" else self.model,
             prompt_version=PROMPT_VERSIONS[task],
             privacy_summary=clean.summary(),
         )
 
     def _remote(self, system: str, text: str, i: int) -> dict:
         payload = {
-            "model": self.s.llm_model,
+            "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
             "temperature": 0.0 if i == 0 else self.s.llm_temperature,
             "response_format": {"type": "json_object"},
         }
-        url = f"{self.s.llm_base_url.rstrip('/')}/chat/completions"
+        url = f"{self.base_url.rstrip('/')}/chat/completions"
         headers = {"Authorization": f"Bearer {self.s.llm_api_key}"}
         last: Exception | None = None
         for _ in range(1 + max(0, self.s.llm_retries)):

@@ -13,6 +13,7 @@ const D: Record<string, [string, string]> = {
   audit: ["Audit log", "Journal d'audit"],
   trace: ["Trace explorer", "Traçabilité"],
   register: ["Public register export", "Exportation au registre public"],
+  aimodel: ["AI model", "Modèle d'IA"],
   gcregister: ["GC AI Register (real data)", "Registre de l'IA du GC (données réelles)"],
   privacy: ["Privacy guard", "Protection des renseignements"],
   overview: ["OVERVIEW", "APERÇU"], governance: ["GOVERNANCE", "GOUVERNANCE"], operations: ["OPERATIONS", "OPÉRATIONS"],

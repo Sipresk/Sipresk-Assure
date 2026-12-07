@@ -30,7 +30,9 @@ CASES_JUDGE = [
 
 def main() -> int:
     s = get_settings()
-    print(f"Model {s.llm_model} at {s.llm_base_url} (mode {s.llm_mode}, Appendix C as {s.dadm_appendix})")
+    from app.llm.models import active
+    model, url = active(s)
+    print(f"Model {model} at {url} (mode {s.llm_mode}, Appendix C as {s.dadm_appendix})")
     gw = gateway_for("check")
     clauses = parse_clauses(official.dadm("2025")["text"])
     wrong = 0

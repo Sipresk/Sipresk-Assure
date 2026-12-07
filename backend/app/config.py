@@ -20,9 +20,11 @@ class Settings(BaseSettings):
 
     # LLM gateway. Any OpenAI-compatible endpoint (for example vLLM). "mock" runs offline.
     llm_mode: str = "mock"
-    llm_base_url: str = "http://localhost:8001/v1"
+    llm_preset: str = ""  # a key from llm-models.yaml ("8b", "qwen14b", ...); empty = the file's default
+    llm_host: str = "http://localhost"  # where the vLLM servers run; each preset has its own port
+    llm_base_url: str = "http://localhost:8001/v1"  # only used with llm_preset "custom"
     llm_api_key: str = "not-needed"
-    llm_model: str = "meta-llama/Llama-3.1-8B-Instruct"
+    llm_model: str = "meta-llama/Llama-3.1-8B-Instruct"  # only used with llm_preset "custom"
     llm_timeout_s: float = 60.0
     llm_samples: int = 3  # runs per question; agreement across runs gives the confidence
     llm_temperature: float = 0.7  # for samples after the first (the first is always 0)

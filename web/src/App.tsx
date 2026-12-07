@@ -4,13 +4,13 @@ import { Lang, t } from "./i18n";
 import { Ctx, Loading } from "./ui";
 import { Dashboard, Findings, Review, SystemDetail, Systems } from "./pages/core";
 import { Impact, Intake, Monitoring, Tickets } from "./pages/ops";
-import { Audit, GcRegister, Graph, Privacy, Register, Trace } from "./pages/assurance";
+import { AiModel, Audit, GcRegister, Graph, Privacy, Register, Trace } from "./pages/assurance";
 
 const NAV: [string, string[]][] = [
   ["overview", ["dashboard"]],
   ["governance", ["systems", "intake", "graph", "findings", "review"]],
   ["operations", ["monitoring", "impact", "tickets"]],
-  ["assurance", ["audit", "trace", "register", "gcregister", "privacy"]],
+  ["assurance", ["audit", "trace", "register", "gcregister", "privacy", "aimodel"]],
 ];
 const DEMO_USERS = [["owner", "System owner"], ["reviewer", "Compliance reviewer"], ["admin", "Framework admin"],
   ["approver", "Approver"], ["auditor", "Auditor"], ["platform", "Platform admin"],
@@ -52,6 +52,7 @@ export default function App() {
       case "trace": return <Trace id={arg} />;
       case "register": return <Register />;
       case "gcregister": return <GcRegister />;
+      case "aimodel": return <AiModel />;
       case "privacy": return <Privacy />;
       default: return <Dashboard />;
     }

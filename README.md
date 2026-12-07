@@ -66,21 +66,40 @@ replayed. Add `--policy 2025` to start from the text in force today.
 
 ```bash
 cd backend
-pytest -q                    # 35 tests: privacy, intake, real data, LLM remote path, flows, RBAC, tenants, audit, tickets
+pytest -q                    # 36 tests: privacy, intake, real data, LLM remote path, flows, RBAC, tenants, audit, tickets
 python -m eval.run_eval      # TRL 5 measures against eval/gold.yaml -> eval/report.md
 ```
 
 ### Use a real LLM
 
-```bash
-# on a GPU machine in Canada, from the repo root (starts vLLM, runs the evaluation twice)
-MODEL=meta-llama/Llama-3.1-8B-Instruct TP=1 scripts/real-llm-eval.sh
-# reports: backend/eval/report-<model>-level.md and report-<model>-table.md
+The model is a choice, not fixed. Presets are in `backend/llm-models.yaml` (default `8b`):
 
-# dry run of the same remote path without a GPU
+| Key | Model | GPUs |
+|---|---|---|
+| `8b` (default) | Llama 3.1 8B Instruct | 1 |
+| `qwen7b` | Qwen2.5 7B Instruct | 1 |
+| `qwen14b` | Qwen2.5 14B Instruct | 1 (40 GB+) |
+| `qwen32b` | Qwen2.5 32B Instruct | 2 |
+| `llama70b` | Llama 3.1 70B Instruct, AWQ 4-bit | 2 (80 GB) |
+
+```bash
+scripts/serve-model.sh list            # the choices
+scripts/serve-model.sh qwen14b &       # serve one (each preset has its own port)
+export AIGOV_LLM_MODE=remote           # then pick it in the web app: Assurance > AI model (platform admin)
+                                       # or fix it on the server: AIGOV_LLM_PRESET=qwen14b
+
+# evaluation: one model, or several side by side (writes backend/eval/model-comparison.md)
+scripts/real-llm-eval.sh               # default 8b
+scripts/real-llm-eval.sh 8b qwen14b qwen32b
+
+# any other model: AIGOV_LLM_PRESET=custom AIGOV_LLM_MODEL=<id> AIGOV_LLM_BASE_URL=<url>/v1
+# dry run without a GPU
 cd backend && python -m eval.fake_llm_server --port 8009 &
-AIGOV_LLM_MODE=remote AIGOV_LLM_BASE_URL=http://localhost:8009/v1 AIGOV_LLM_MODEL=fake python -m eval.run_eval
+AIGOV_LLM_MODE=remote AIGOV_LLM_PRESET=custom AIGOV_LLM_BASE_URL=http://localhost:8009/v1 AIGOV_LLM_MODEL=fake python -m eval.run_eval
 ```
+
+Llama models are gated on Hugging Face: accept the licence and set `HF_TOKEN`. Every finding
+records the model that produced it, and each model change is written to the audit log.
 
 Every prompt passes through the privacy guard first. See `docs/privacy-guard.md`.
 

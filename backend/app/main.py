@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from . import official
+from . import llm, official
 from .config import get_settings
 from .db import create_all, get_session
 from .models import (
@@ -467,6 +467,49 @@ def register_export(user: CurrentUser = Depends(get_user), db: Session = Depends
     """Records ready for the GC AI Register, using its published column names."""
     t = db.get(Tenant, user.tenant_id)
     return {"fields": views.REGISTER_FIELDS, "records": views.register_export(db, user.tenant_id, t.name_en)}
+
+
+# ---------------------------------------------------------------- AI model choice
+class ModelIn(BaseModel):
+    model: str = Field(description="A key from llm-models.yaml, for example 8b, qwen14b, qwen32b, llama70b")
+
+
+@app.get("/llm")
+def llm_models(check: bool = False, user: CurrentUser = Depends(get_user)):
+    """Models the platform can use and the one in use. check=true also tests whether each server answers."""
+    s = get_settings()
+    cur = llm.models.current_key()
+    out = []
+    for k in llm.models.keys():
+        m = llm.models.resolve(k)
+        if k == "custom" and s.llm_preset != "custom":
+            continue
+        item = {k2: m.get(k2) for k2 in ("key", "name", "model", "base_url", "gpus", "gated", "note")}
+        item["selected"] = k == cur
+        if check and s.llm_mode != "mock":
+            item["reachable"] = llm.models.reachable(m)
+        out.append(item)
+    return {"mode": s.llm_mode, "selected": cur, "fixed_by_environment": bool(s.llm_preset), "models": out}
+
+
+@app.post("/llm")
+def choose_llm_model(body: ModelIn, user: CurrentUser = Depends(get_user), db: Session = Depends(get_session)):
+    """Platform admin picks the model for every department. Audited in each tenant's log."""
+    user.require("settings.manage")
+    if get_settings().llm_preset:
+        raise HTTPException(409, "The model is fixed by AIGOV_LLM_PRESET on the server. Remove it to choose here.")
+    try:
+        before = llm.models.current_key()
+        m = llm.models.select(db, body.model, user.display_name)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    for t in db.scalars(select(Tenant)):
+        audit.append(db, t.id, user.display_name, user.role_name, "AI model changed", "llm",
+                     f"{before} to {body.model} ({m['model']}). Assessments after this point name the new model.")
+    db.commit()
+    warn = None if get_settings().llm_mode == "mock" or llm.models.reachable(m) else \
+        f"No server answers at {m['base_url']} yet. Start it with: scripts/serve-model.sh {body.model}"
+    return {"selected": body.model, "model": m["model"], "warning": warn}
 
 
 # ---------------------------------------------------------------- operating parameters

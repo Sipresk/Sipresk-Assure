@@ -52,7 +52,9 @@ system". The made-up records SYS-D and SYS-X are gone.
 Nothing in this workspace can reach a GPU or a model download site, so the real-model run has to
 happen on your own GPUs. Everything is ready:
 
-- `scripts/real-llm-eval.sh` starts vLLM, runs a 7-question quick check (`eval/check_llm.py`),
+- Models are presets in `backend/llm-models.yaml` (default Llama 3.1 8B; Qwen2.5 7B, 14B, 32B and
+  Llama 3.1 70B AWQ). The platform admin switches model on the *AI model* page.
+- `scripts/real-llm-eval.sh [model ...]` starts vLLM, runs a 7-question quick check (`eval/check_llm.py`),
   then runs the evaluation twice: with the Appendix C level
   stated (tests the pipeline) and with the Appendix C table only (tests whether the model can read
   the levels itself).

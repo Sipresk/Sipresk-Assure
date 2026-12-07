@@ -55,3 +55,18 @@ def test_bad_answers_raise_unavailable():
     with pytest.raises(LLMUnavailable):
         gw(client).judge_evidence("Rubric.", "Some evidence text that is long enough.")
     assert len(calls) == 6  # 3 samples x (1 try + 1 retry)
+
+
+def test_model_choice(client):
+    from conftest import H
+    r = client.get("/llm", headers=H("auditor")).json()
+    assert r["selected"] == "8b" and {"8b", "qwen14b", "qwen32b"} <= {m["key"] for m in r["models"]}
+    assert client.post("/llm", json={"model": "qwen14b"}, headers=H("admin")).status_code == 403
+    assert client.post("/llm", json={"model": "nope"}, headers=H("platform")).status_code == 422
+    r = client.post("/llm", json={"model": "qwen14b"}, headers=H("platform")).json()
+    assert r["model"] == "Qwen/Qwen2.5-14B-Instruct"
+    assert client.get("/llm", headers=H("auditor")).json()["selected"] == "qwen14b"
+    from app.llm import models
+    assert models.active(Settings(llm_mode="remote"))[1].endswith(":8003/v1")
+    assert any(e["action"] == "AI model changed" for e in client.get("/audit", headers=H("auditor")).json())
+    client.post("/llm", json={"model": "8b"}, headers=H("platform"))

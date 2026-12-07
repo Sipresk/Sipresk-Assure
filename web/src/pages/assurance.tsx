@@ -183,3 +183,32 @@ export function GcRegister() {
     </>
   );
 }
+
+export function AiModel() {
+  const { lang, me } = useApp();
+  const [check, setCheck] = useState(false);
+  const d = useApi<any>(`/llm?check=${check}`, [check]);
+  const act = useAction();
+  const admin = me.permissions.includes("settings.manage");
+  return (
+    <>
+      <h1>{t("aimodel", lang)}</h1>
+      <p className="muted">The model that drafts requirements and judges evidence. Every finding records the model that produced it. Each model runs on its own vLLM server in Canada. Start one with <code>scripts/serve-model.sh &lt;key&gt;</code>.</p>
+      {d.data ? <>
+        <p>Mode: <b>{d.data.mode}</b>{d.data.mode === "mock" && " (offline rules; the choice below applies when the server runs with AIGOV_LLM_MODE=remote)"}.
+          {d.data.fixed_by_environment && " The server fixes the model with AIGOV_LLM_PRESET."}</p>
+        <div className="tbl"><table><thead><tr><th></th><th>Key</th><th>Model</th><th>GPUs</th><th>Server</th><th>Note</th>{check && <th>Answers</th>}<th></th></tr></thead>
+          <tbody>{d.data.models.map((m: any) => <tr key={m.key}>
+            <td>{m.selected ? <span className="tag">In use</span> : ""}</td><td className="mono">{m.key}</td>
+            <td>{m.name}<div className="mono muted">{m.model}{m.gated ? " · licence gate" : ""}</div></td>
+            <td>{m.gpus ?? ""}</td><td className="mono">{m.base_url}</td><td>{m.note}</td>
+            {check && <td>{m.reachable === undefined ? "n/a" : m.reachable ? "yes" : "no"}</td>}
+            <td>{admin && !m.selected && !d.data.fixed_by_environment &&
+              <button onClick={() => act.run(() => post("/llm", { model: m.key }), (r) => `Now using ${r.model}.${r.warning ? " " + r.warning : ""}`).then(() => d.reload?.())}>Use</button>}</td>
+          </tr>)}</tbody></table></div>
+        <button onClick={() => setCheck(true)}>Check which servers answer</button> <Msg msg={act.msg} />
+        {!admin && <p className="locked">Only the platform admin can change the model.</p>}
+      </> : <Loading error={d.error} />}
+    </>
+  );
+}

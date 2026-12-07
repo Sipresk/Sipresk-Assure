@@ -162,7 +162,7 @@ def main() -> dict:
 
     passed = {k: res[k] >= v for k, v in TARGETS.items()}
     st = __import__("app.config", fromlist=["x"]).get_settings()
-    res["llm"] = {"mode": st.llm_mode, "model": st.llm_model if st.llm_mode != "mock" else "mock-rules-1",
+    res["llm"] = {"mode": st.llm_mode, "model": __import__("app.llm.models", fromlist=["x"]).active(st)[0] if st.llm_mode != "mock" else "mock-rules-1",
                   "samples": st.llm_samples, "appendix_mode": st.dadm_appendix}
     lines = ["# TRL 5 evaluation report", "",
              "Policy change: official DADM 2019 text to the June 24, 2025 amendment (TBS XML).",

@@ -1,0 +1,46 @@
+# Models the platform can use. Each is served by vLLM (OpenAI-compatible) on its own port, so
+# several can run at once and an admin can switch between them. Choose with AIGOV_LLM_PRESET,
+# in the web app (AI model page, platform admin), or with scripts/serve-model.sh <key>.
+# "custom" uses AIGOV_LLM_MODEL and AIGOV_LLM_BASE_URL instead.
+default: 8b
+models:
+  8b:
+    name: Llama 3.1 8B Instruct
+    model: meta-llama/Llama-3.1-8B-Instruct
+    port: 8001
+    gpus: 1
+    gated: true          # accept the licence on Hugging Face and set HF_TOKEN
+    vllm_args: "--max-model-len 8192"
+    note: Default. Fast baseline; weakest on negations, French and reading Appendix C tables.
+  qwen7b:
+    name: Qwen2.5 7B Instruct
+    model: Qwen/Qwen2.5-7B-Instruct
+    port: 8002
+    gpus: 1
+    gated: false
+    vllm_args: "--max-model-len 8192"
+    note: Same size as the default, no licence gate, good JSON output.
+  qwen14b:
+    name: Qwen2.5 14B Instruct
+    model: Qwen/Qwen2.5-14B-Instruct
+    port: 8003
+    gpus: 1
+    gated: false
+    vllm_args: "--max-model-len 8192"
+    note: Needs a 40 GB or larger GPU. Better at judging evidence.
+  qwen32b:
+    name: Qwen2.5 32B Instruct
+    model: Qwen/Qwen2.5-32B-Instruct
+    port: 8004
+    gpus: 2
+    gated: false
+    vllm_args: "--max-model-len 8192"
+    note: Strong at rubrics and French. Two GPUs.
+  llama70b:
+    name: Llama 3.1 70B Instruct (AWQ 4-bit)
+    model: hugging-quants/Meta-Llama-3.1-70B-Instruct-AWQ-INT4
+    port: 8005
+    gpus: 2
+    gated: true
+    vllm_args: "--max-model-len 8192 --quantization awq"
+    note: Strongest option here. Two 80 GB GPUs, or four smaller ones.

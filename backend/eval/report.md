@@ -17,8 +17,8 @@ Model: `mock-rules-1`, samples per question: 3, Appendix C given as: `level`
 | high conf correct | 1.00 | 0.90 | yes |
 
 Impact pairs (system, control) flagged: 1228
-Rule change to full reassessment: 2.86 s (target: under 1 day)
-Metric breach to ticket: 0.67 s (target: under 1 hour)
+Rule change to full reassessment: 1.99 s (target: under 1 day)
+Metric breach to ticket: 0.61 s (target: under 1 hour)
 Audit chain intact: True
 
 ## Tickets

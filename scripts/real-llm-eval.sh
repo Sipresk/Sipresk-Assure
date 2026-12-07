@@ -1,39 +1,60 @@
 #!/usr/bin/env bash
-# Run the TRL 5 evaluation with a real open-weight model on your own GPUs (for example a cluster in
-# Canada, so no data leaves the country). Needs: vllm, the backend installed (pip install -e backend).
+# Run the TRL 5 evaluation with real models on your own GPUs (keep the data in Canada).
 #
-#   MODEL=Qwen/Qwen2.5-14B-Instruct TP=2 scripts/real-llm-eval.sh
+#   scripts/real-llm-eval.sh                 # default model (8b)
+#   scripts/real-llm-eval.sh qwen14b         # another model from backend/llm-models.yaml
+#   scripts/real-llm-eval.sh 8b qwen14b      # several, one after the other, for a side-by-side
+#   scripts/serve-model.sh list              # see the choices
 #
+# For each model: start vLLM if it is not already running, run a 7-question quick check, then the
+# evaluation twice (Appendix C level stated / Appendix C table only). Reports go to
+# backend/eval/report-<model>-<mode>.md and .json. About 300 model calls per run.
 # Llama models are gated on Hugging Face: accept the licence there and export HF_TOKEN first.
-# A full run makes about 300 model calls (repeated questions are cached), so it takes minutes.
-#
-# It runs the evaluation twice:
-#   level  - the clause text states the Appendix C level read by the parser (tests the pipeline)
-#   table  - the model gets the Appendix C row and must work out the level (tests the model)
-# Reports: backend/eval/report-<model>-<mode>.md and .json
 set -euo pipefail
-MODEL=${MODEL:-meta-llama/Llama-3.1-8B-Instruct}
-PORT=${PORT:-8001}
-TP=${TP:-1}
-SAMPLES=${SAMPLES:-3}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+KEYS=("$@"); [ ${#KEYS[@]} -eq 0 ] && KEYS=(default)
+SAMPLES=${SAMPLES:-3}
 
-if ! curl -sf "http://localhost:$PORT/v1/models" >/dev/null; then
-  echo "Starting vLLM with $MODEL on port $PORT (tensor parallel $TP)"
-  vllm serve "$MODEL" --port "$PORT" --tensor-parallel-size "$TP" --max-model-len 8192 >"$ROOT/vllm.log" 2>&1 &
-  VLLM_PID=$!
-  trap 'kill $VLLM_PID 2>/dev/null || true' EXIT
-  for _ in $(seq 1 180); do curl -sf "http://localhost:$PORT/v1/models" >/dev/null && break; sleep 5; done
-fi
-curl -sf "http://localhost:$PORT/v1/models" >/dev/null || { echo "vLLM did not start; see vllm.log"; exit 1; }
+for KEY in "${KEYS[@]}"; do
+  IFS='|' read -r KEY MODEL PORT GPUS _ <<<"$(python3 - "$ROOT/backend/llm-models.yaml" "$KEY" <<'PY'
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1])); k = d["default"] if sys.argv[2] == "default" else sys.argv[2]
+m = d["models"].get(k) or sys.exit(f"Unknown model {k}. Choices: {', '.join(d['models'])}")
+print(k, m["model"], m["port"], m["gpus"], "", sep="|")
+PY
+)"
+  URL="http://localhost:$PORT/v1"
+  STARTED=""
+  if ! curl -sf "$URL/models" >/dev/null; then
+    echo "== Starting $KEY ($MODEL)"
+    "$ROOT/scripts/serve-model.sh" "$KEY" >"$ROOT/vllm-$KEY.log" 2>&1 &
+    STARTED=$!
+    for _ in $(seq 1 240); do curl -sf "$URL/models" >/dev/null && break; sleep 5; done
+  fi
+  if ! curl -sf "$URL/models" >/dev/null; then echo "$KEY did not start; see vllm-$KEY.log"; [ -n "$STARTED" ] && kill "$STARTED"; continue; fi
 
-cd "$ROOT/backend"
-echo "== Quick check (7 questions)"
-AIGOV_LLM_MODE=remote AIGOV_LLM_BASE_URL="http://localhost:$PORT/v1" AIGOV_LLM_MODEL="$MODEL" \
-  python -m eval.check_llm || echo "Quick check found problems; the full run continues so you can see where."
-for mode in level table; do
-  echo "== Appendix C as $mode"
-  AIGOV_LLM_MODE=remote AIGOV_LLM_BASE_URL="http://localhost:$PORT/v1" AIGOV_LLM_MODEL="$MODEL" \
-  AIGOV_LLM_SAMPLES="$SAMPLES" AIGOV_DADM_APPENDIX="$mode" python -m eval.run_eval || true
+  cd "$ROOT/backend"
+  echo "== $KEY: quick check"
+  AIGOV_LLM_MODE=remote AIGOV_LLM_PRESET="$KEY" python -m eval.check_llm || echo "Quick check found problems; continuing."
+  for mode in level table; do
+    echo "== $KEY: evaluation, Appendix C as $mode"
+    AIGOV_LLM_MODE=remote AIGOV_LLM_PRESET="$KEY" AIGOV_LLM_SAMPLES="$SAMPLES" AIGOV_DADM_APPENDIX="$mode" \
+      python -m eval.run_eval || true
+  done
+  [ -n "$STARTED" ] && kill "$STARTED" 2>/dev/null || true   # free the GPUs for the next model
+  cd "$ROOT"
 done
-ls -1 eval/report-*.md
+python3 - "$ROOT/backend/eval" <<'PY'
+import glob, json, sys
+rows = []
+for f in sorted(glob.glob(f"{sys.argv[1]}/report-*.json")):
+    r = json.load(open(f)); l = r.get("llm", {})
+    rows.append(f"| {l.get('model')} | {l.get('appendix_mode')} | {r.get('rule_to_control_agreement', 0):.2f} | "
+                f"{r.get('impact_recall', 0):.2f} | {r.get('planted_gaps_detected', 0):.2f} | {r.get('high_conf_correct', 0):.2f} | "
+                f"{'yes' if r.get('all_targets_met') else 'no'} |")
+if rows:
+    out = ["| Model | Appendix C | Rule agreement | Impact recall | Gaps found | High-confidence correct | All targets |",
+           "|---|---|---|---|---|---|---|"] + rows
+    open(f"{sys.argv[1]}/model-comparison.md", "w").write("# Model comparison\n\n" + "\n".join(out) + "\n")
+    print("\n".join(out))
+PY

@@ -2201,6 +2201,146 @@
     }
    }
   },
+  "/llm": {
+   "get": {
+    "summary": "Llm Models",
+    "description": "Models the platform can use and the one in use. check=true also tests whether each server answers.",
+    "operationId": "llm_models_llm_get",
+    "parameters": [
+     {
+      "name": "check",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Check"
+      }
+     },
+     {
+      "name": "x-user",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-User"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Choose Llm Model",
+    "description": "Platform admin picks the model for every department. Audited in each tenant's log.",
+    "operationId": "choose_llm_model_llm_post",
+    "parameters": [
+     {
+      "name": "x-user",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-User"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ModelIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/parameters": {
    "get": {
     "summary": "List Parameters",
@@ -2848,6 +2988,20 @@
      "value"
     ],
     "title": "MetricIn"
+   },
+   "ModelIn": {
+    "properties": {
+     "model": {
+      "type": "string",
+      "title": "Model",
+      "description": "A key from llm-models.yaml, for example 8b, qwen14b, qwen32b, llama70b"
+     }
+    },
+    "type": "object",
+    "required": [
+     "model"
+    ],
+    "title": "ModelIn"
    },
    "ParameterIn": {
     "properties": {
