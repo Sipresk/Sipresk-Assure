@@ -6,20 +6,36 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import yaml
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from . import official
 from .config import get_settings
 from .db import create_all, get_session
-from .models import (Alert, AuditEntry, Control, Decision, Evidence, Finding, Framework, ImpactRun, PolicyException,
-                     Requirement, SourceVersion, System, Tenant, Ticket)
+from .models import (
+    Alert,
+    AuditEntry,
+    Control,
+    Decision,
+    Evidence,
+    Finding,
+    Framework,
+    ImpactRun,
+    PolicyException,
+    RegisterEntry,
+    Requirement,
+    SourceVersion,
+    System,
+    Tenant,
+    Ticket,
+)
 from .privacy import PrivacyBlocked
 from .security import CurrentUser, get_user
 from .services import audit, engine, impact, intake, monitoring, registry, tickets, views
+
 
 @asynccontextmanager
 async def lifespan(_app):
@@ -237,15 +253,29 @@ def controls(user: CurrentUser = Depends(get_user), db: Session = Depends(get_se
 class SourceIn(BaseModel):
     framework: str
     version: str
-    text: str
+    text: str = ""
+    official: str | None = Field(None, description="Load a bundled official DADM version instead of text, e.g. '2025'.")
+
+
+@app.get("/intake/official")
+def official_versions(user: CurrentUser = Depends(get_user)):
+    """Official DADM texts bundled with the platform (TBS XML), oldest first."""
+    return official.dadm_versions()
 
 
 @app.post("/intake/sources", status_code=201)
 def receive_source(body: SourceIn, user: CurrentUser = Depends(get_user), db: Session = Depends(get_session)):
     user.require("framework.manage")
-    keys = yaml.safe_load((SEED / "catalog.yaml").read_text())["clause_keys"] if body.framework == "DADM" else None
+    text, kw = body.text, {}
     try:
-        out = intake.receive(db, user, body.framework, body.version, body.text, clause_keys=keys)
+        if body.framework == "DADM" and body.official:
+            p = official.dadm(body.official)
+            text, kw = p["text"], p["kwargs"]
+        elif body.framework == "DADM":
+            kw = official.dadm_latest_keys()
+        if not text.strip():
+            raise ValueError("Give the policy text or an official version.")
+        out = intake.receive(db, user, body.framework, body.version, text, **kw)
     except (ValueError, PrivacyBlocked) as e:
         raise HTTPException(422, str(e)) from e
     db.commit()
@@ -432,8 +462,46 @@ def audit_verify(user: CurrentUser = Depends(get_user), db: Session = Depends(ge
 
 @app.get("/register/export")
 def register_export(user: CurrentUser = Depends(get_user), db: Session = Depends(get_session)):
+    """Records ready for the GC AI Register, using its published column names."""
     t = db.get(Tenant, user.tenant_id)
     return {"fields": views.REGISTER_FIELDS, "records": views.register_export(db, user.tenant_id, t.name_en)}
+
+
+# ---------------------------------------------------------------- public GC AI Register (real data)
+@app.get("/gc-register")
+def gc_register(q: str = "", org: str = "", status: str = "", screening: str = "", personal_info: str = "",
+                limit: int = 50, offset: int = 0, user: CurrentUser = Depends(get_user), db: Session = Depends(get_session)):
+    """Search the public GC AI Register (Open Government Portal). Shared, read-only, the same for every tenant."""
+    qry = select(RegisterEntry)
+    if q:
+        like = f"%{q.lower()}%"
+        qry = qry.where(or_(func.lower(RegisterEntry.name_en).like(like), func.lower(RegisterEntry.register_id).like(like)))
+    if org:
+        qry = qry.where(RegisterEntry.organization.like(f"%{org}%"))
+    if status:
+        qry = qry.where(RegisterEntry.status_en.like(f"{status}%"))
+    if screening:
+        qry = qry.where(RegisterEntry.screening == screening)
+    if personal_info:
+        qry = qry.where(RegisterEntry.personal_info == personal_info.upper())
+    rows = list(db.scalars(qry.order_by(RegisterEntry.register_id)))
+    mine = {s.key for s in db.scalars(select(System).where(System.tenant_id == user.tenant_id))}
+    return {"total": len(rows), "source": rows[0].source if rows else "",
+            "items": [views.register_entry(e, mine) for e in rows[offset:offset + max(1, min(limit, 500))]]}
+
+
+@app.get("/gc-register/summary")
+def gc_register_summary(user: CurrentUser = Depends(get_user), db: Session = Depends(get_session)):
+    return views.register_summary(list(db.scalars(select(RegisterEntry))))
+
+
+@app.get("/gc-register/{rid}")
+def gc_register_entry(rid: str, user: CurrentUser = Depends(get_user), db: Session = Depends(get_session)):
+    e = db.scalar(select(RegisterEntry).where(RegisterEntry.register_id == rid))
+    if not e:
+        raise HTTPException(404, "No such register entry.")
+    mine = {s.key for s in db.scalars(select(System).where(System.tenant_id == user.tenant_id))}
+    return {**views.register_entry(e, mine), "row": e.row}
 
 
 class PreviewIn(BaseModel):

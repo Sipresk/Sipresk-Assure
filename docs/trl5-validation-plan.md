@@ -10,7 +10,7 @@ real database, real test AI systems, a real LLM served in Canada, and measured r
 | Hosting | Canadian-hosted test environment (SSC test space if available, otherwise a Canadian cloud region or university cluster) |
 | Database | PostgreSQL 16 |
 | LLM | Open-weight model served with vLLM on GPUs in Canada; no data leaves the country |
-| Policy input | Official DADM and Policy on Service and Digital text (replace the illustrative files) |
+| Policy input | Official DADM text, 2019 and June 2025 (loaded from TBS XML); Policy on Service and Digital still to add |
 | AIA input | Real published AIA results from the Open Government Portal |
 | Governed systems | Test systems A, B, C (this repo); a real SSC system if SSC can share one |
 | Users | Project team in each role; at least one policy expert as reviewer |
@@ -46,6 +46,9 @@ real database, real test AI systems, a real LLM served in Canada, and measured r
 
 ## Current results (mock LLM)
 
-Run `python -m eval.run_eval`. With the mock LLM every target is met, but the mock rules were
-written for the illustrative text, so these numbers only show that the pipeline works. **The TRL 5
-claim needs the run with a real model on the official text.**
+Run `python -m eval.run_eval`. The run now uses the official DADM texts (2019 to June 2025) and two
+real systems from published AIAs. With the mock LLM every target is met (182 system-control pairs
+flagged by the 2025 change, recall and precision 1.00). Two cautions: the Appendix C levels are read
+by a rule-based parser and stated in the clause text, so the mock only has to read them; and the
+mock judges evidence with keywords. **The TRL 5 claim still needs the run with a real model, and
+the gold set confirmed by two policy experts.**

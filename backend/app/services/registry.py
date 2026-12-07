@@ -17,9 +17,16 @@ AIA_LEVEL_KEYS = ("impact_level", "impactLevel", "level", "aia_level")
 def parse_aia(aia: dict) -> tuple[str, int]:
     """Read the AIA id and impact level from an AIA results export.
 
-    The exact JSON layout of the official AIA tool export must be confirmed during the pilot; this
-    reader accepts the common key names and roman numerals, and fails loudly otherwise.
+    Accepts the official AIA tool export (github.com/canada-ca/aia-eia-js, "version" + "data"). That export
+    has no impact level, so the caller adds "impact_level" from the results PDF. Simple JSON with a level
+    key (number or roman numeral) is also accepted. Anything else fails loudly.
     """
+    if isinstance(aia.get("data"), dict) and "version" in aia:  # official AIA tool export
+        pid = str(aia["data"].get("projectDetailsID", "")).strip()
+        if not any(k in aia for k in AIA_LEVEL_KEYS):
+            raise ValueError("The AIA tool export does not store the impact level. Add \"impact_level\" (1 to 4) "
+                             "from section 1 of the AIA results PDF.")
+        aia = {**aia, "aia_id": aia.get("aia_id") or ("" if pid in ("N/A", "S.O.") else pid)}
     level = next((aia[k] for k in AIA_LEVEL_KEYS if k in aia), None)
     if level is None and isinstance(aia.get("results"), dict):
         level = next((aia["results"][k] for k in AIA_LEVEL_KEYS if k in aia["results"]), None)

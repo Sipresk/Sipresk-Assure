@@ -15,7 +15,7 @@ tested here), **Partial** (built, needs work for TRL 6), **TRL 6** (needs SSC en
 | FR-06 | Collect and combine from many systems | ingest endpoints, Evidence refs | eval weeks 7 to 10 | Done |
 | FR-07 | Add, modify, version, replace, retire requirements | intake.approve, Requirement versions | test_policy_change | Done |
 | FR-08 | Assign by system or group, risk, use | engine.applies (level, generative), groups | flows | Partial: rules are code; a rule editor is TRL 6 |
-| FR-09 | DADM, AIA, PSD, AI Strategy, ethics | seed/catalog.yaml, policies | eval | Partial: illustrative text; official text and expert gold set needed |
+| FR-09 | DADM, AIA, PSD, AI Strategy, ethics | importers/dadm_xml.py, importers/aia.py, seed/official | test_intake, test_real_data, eval | Partial: official DADM (2019, 2025) and real AIA exports loaded; PSD, AI Strategy and ethics still sample text; expert gold set to confirm |
 | FR-10 | Extend to NIST, ISO, EU AI Act | Framework.kind = extension (NIST pack) | graph shows NIST | Partial: one sample NIST requirement |
 | FR-11 | Rules to traceable controls; non-conformities | Control, Finding, trace view | eval trace_complete | Done |
 | FR-12 | Reassess when rules change | impact.run_reassessment | test_policy_change | Done |

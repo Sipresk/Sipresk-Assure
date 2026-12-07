@@ -67,3 +67,4 @@ svg text { fill: var(--muted); font-size: 11px; }
 .k-system rect { fill: var(--teal-soft); stroke: var(--teal); } .k-evidence rect { fill: var(--surface); stroke: var(--muted); }
 .boot { padding: 40px; }
 @media (max-width: 820px) { .app { grid-template-columns: 1fr; } aside { position: static; height: auto; } }
+dl { display: grid; gap: 6px; } dt { font-size: 12px; color: var(--muted); } dd { margin: 0 0 6px; }

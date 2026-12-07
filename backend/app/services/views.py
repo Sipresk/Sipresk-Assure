@@ -4,8 +4,19 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import (Alert, Control, Decision, Evidence, Finding, FindingHistory, Framework, PolicyException,
-                      Requirement, System, Ticket)
+from ..models import (
+    Alert,
+    Control,
+    Decision,
+    Evidence,
+    Finding,
+    FindingHistory,
+    Framework,
+    PolicyException,
+    Requirement,
+    System,
+    Ticket,
+)
 from .engine import applies, needs_review
 
 SCORE = {"met": 1.0, "partial": 0.5, "unable": 0.0, "notmet": 0.0}
@@ -95,7 +106,7 @@ def trace(db: Session, f: Finding) -> dict:
         "finding": finding_dict(f),
         "policy_source": {"framework": r.framework.code, "framework_name": r.framework.name_en, "clause": r.clause_ref,
                           "source_version_id": r.source_version_id},
-        "requirement": {"key": r.key, "version": r.version, "status": r.status, "title": r.title_en, "min_level": r.min_level,
+        "requirement": {"key": r.key, "version": r.version, "status": r.status, "title": r.title_en, "text": r.text, "min_level": r.min_level,
                         "genai_only": r.genai_only, "criteria": r.criteria, "approved_by": r.approved_by},
         "applicability": {"system": s.key, "aia_id": s.aia_id, "impact_level": s.impact_level, "applies": applies(r, s)},
         "control": {"key": ctl.key, "title": ctl.title_en, "type": ctl.type, "rubric": ctl.rubric},
@@ -113,16 +124,52 @@ def trace(db: Session, f: Finding) -> dict:
     }
 
 
-REGISTER_FIELDS = ("department", "system_id", "name", "purpose", "ai_type", "vendor", "status", "aia_reference", "impact_level")
+# Column names of the published GC AI Register (Open Government Portal dataset fcbc0200-...).
+REGISTER_FIELDS = ("ai_register_id", "name_ai_system_en", "name_ai_system_fr", "government_organization",
+                   "description_ai_system_en", "ai_system_primary_users_en", "developed_by_en", "vendor_information",
+                   "ai_system_status_en", "status_date", "ai_system_capabilities_en", "data_sources_en",
+                   "involves_personal_information", "personal_information_banks_en", "notification_ai",
+                   "ai_system_results_en")
+STATUS_EN = {"Production": "In production", "Pilot": "In development", "Design": "In development", "Retired": "Retired"}
 
 
 def register_export(db: Session, tenant_id: int, dept_name: str) -> list[dict]:
-    """Only approved, publishable fields. Field names follow our draft mapping to the GC AI Register."""
+    """Only approved, publishable fields, in the GC AI Register layout. Values already published in the
+    register are kept; fields the platform knows fill the gaps."""
     out = []
     for s in db.scalars(select(System).where(System.tenant_id == tenant_id)):
         if s.status not in ("Production", "Pilot") or not s.aia_published:
             continue
-        out.append({"department": dept_name, "system_id": s.key, "name": s.name, "purpose": s.intent,
-                    "ai_type": "Generative" if s.genai else "Predictive", "vendor": s.vendor, "status": s.status,
-                    "aia_reference": s.aia_id, "impact_level": s.impact_level})
+        reg = s.register or {}
+        rec = {f: reg.get(f, "") for f in REGISTER_FIELDS}
+        derived = {"name_ai_system_en": s.name, "government_organization": dept_name, "description_ai_system_en": s.intent,
+                   "vendor_information": s.vendor, "ai_system_status_en": STATUS_EN.get(s.status, s.status)}
+        for k, v in derived.items():
+            rec[k] = rec[k] or v
+        rec["platform_system_id"] = s.key
+        rec["aia_reference"] = s.aia_id
+        rec["impact_level"] = s.impact_level
+        out.append(rec)
     return out
+
+
+def register_entry(e, mine: set[str]) -> dict:
+    r = e.row
+    return {"register_id": e.register_id, "name": e.name_en, "name_fr": r.get("name_ai_system_fr", ""),
+            "organization": e.organization, "status": e.status_en, "primary_users": e.primary_users,
+            "personal_info": e.personal_info, "notification": r.get("notification_ai", ""),
+            "developed_by": r.get("developed_by_en", ""), "screening": e.screening,
+            "linked_system": e.linked_system if e.linked_system in mine else ("(other department)" if e.linked_system else "")}
+
+
+def register_summary(rows: list) -> dict:
+    from collections import Counter
+
+    def c(f):
+        return dict(Counter(f(e) or "(blank)" for e in rows).most_common())
+    return {"total": len(rows), "source": rows[0].source if rows else "",
+            "by_status": c(lambda e: e.status_en), "by_personal_info": c(lambda e: e.personal_info),
+            "by_primary_users": c(lambda e: e.primary_users), "by_screening": c(lambda e: e.screening),
+            "by_notification": c(lambda e: e.row.get("notification_ai", "")),
+            "top_organizations": dict(list(c(lambda e: e.organization.split(" / ")[0]).items())[:10]),
+            "linked_to_governed_systems": sum(1 for e in rows if e.linked_system)}

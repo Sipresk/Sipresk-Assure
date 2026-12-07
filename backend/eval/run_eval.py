@@ -1,4 +1,6 @@
-"""TRL 5 evaluation harness. Runs the full pilot script in-process and scores it against gold.yaml.
+"""TRL 5 evaluation harness. Runs the pilot script in-process and scores it against gold.yaml.
+
+The policy change is the real one: DADM 2019 (archived) to the June 2025 amendment, from the TBS XML.
 
   python -m eval.run_eval            # mock LLM
   AIGOV_LLM_MODE=remote AIGOV_LLM_BASE_URL=http://gpu:8001/v1 python -m eval.run_eval
@@ -26,6 +28,7 @@ from app.seed import seed  # noqa: E402
 TARGETS = {"rule_to_control_agreement": 0.85, "impact_recall": 0.95, "impact_precision": 0.80,
            "planted_gaps_detected": 1.0, "trace_complete": 1.0, "high_conf_correct": 0.90}
 H = lambda u: {"X-User": u}  # noqa: E731
+REAL = {"SYS-IRCC-WP", "SYS-CBSA-CRES"}
 
 
 def main() -> dict:
@@ -37,8 +40,10 @@ def main() -> dict:
     c = TestClient(app)
     res, notes = {}, []
 
+    auditor = lambda k: "goc-auditor" if k in REAL else "auditor"  # noqa: E731
+
     def state(sysk, ctl):
-        return next((f for f in c.get(f"/findings?system={sysk}", headers=H("auditor")).json() if f["control"] == ctl), None)
+        return next((f for f in c.get(f"/findings?system={sysk}", headers=H(auditor(sysk))).json() if f["control"] == ctl), None)
 
     def check(step):
         ok = 0
@@ -50,48 +55,60 @@ def main() -> dict:
                 notes.append(f"{step}: {s} {ctl} expected {want}, got {got}")
         return ok, len(gold["planted_gaps"][step])
 
-    # 1. rule-to-control agreement on v2 (already ingested by seed) and v3
-    reqs = {r["clause"]: r for r in c.get("/requirements", headers=H("admin")).json() if r["framework"] == "DADM" and r["version"] == 1}
+    # 1. rule-to-control agreement on 2019 (loaded by seed) and on the 2025 drafts
+    reqs = {r["key"]: r for r in c.get("/requirements", headers=H("admin")).json() if r["framework"] == "DADM" and r["version"] == 1}
     t0 = time.time()
-    v3 = c.post("/intake/sources", headers=H("admin"),
-                json={"framework": "DADM", "version": "v3", "text": (ROOT / "seed/policies/dadm_v3.md").read_text()}).json()
+    v25 = c.post("/intake/sources", headers=H("admin"), json={"framework": "DADM", "version": "2025", "official": "2025"}).json()
     intake_seconds = time.time() - t0
-    drafts = {d["clause"]: d for d in v3["drafts"] if d["change"] != "retired"}
+    drafts = {d["key"]: d for d in v25["drafts"] if d["change"] != "retired"}
     agree = total = 0
     for ver, items in gold["requirements"].items():
-        for clause, exp in items.items():
-            got = reqs.get(clause) if ver == "v2" else drafts.get(clause)
+        got_all = reqs if ver == "2019" else drafts
+        for key, exp in items.items():
+            got = got_all.get(key)
             if not got:
-                notes.append(f"{ver} clause {clause}: no draft")
-                total += 4
+                notes.append(f"{ver} {key}: missing")
+                total += 2
                 continue
-            crit = got["criteria"]
-            pairs = [(got["min_level"], exp["min_level"]), (sorted(crit.get("languages", [])), sorted(exp["languages"])),
-                     (crit.get("threshold"), exp["threshold"]), (got["genai_only"], exp["genai_only"])]
-            for g, e in pairs:
+            for g, e in ((got["min_level"], exp["min_level"]), ((got["criteria"] or {}).get("threshold"), exp.get("threshold"))):
                 total += 1
                 agree += g == e
                 if g != e:
-                    notes.append(f"{ver} clause {clause}: got {g}, expected {e}")
+                    notes.append(f"{ver} {key}: got {g}, expected {e}")
     res["rule_to_control_agreement"] = agree / total
 
-    # 2. initial planted gap
+    # 2. initial planted gaps
     ok0, n0 = check("initial")
 
-    # 3. approve v3, impact recall/precision, reassess
+    # 3. approve 2025; expected impact is computed from the gold levels, not from the platform's drafts
     t0 = time.time()
-    ap = c.post(f"/intake/sources/{v3['source_version_id']}/approve", headers=H("admin"), json={}).json()
-    found = {(p["system"], p["control"]) for p in ap["impact"]["paths"]}
-    want = {tuple(x) for x in gold["impact_v3"]}
+    ap = c.post(f"/intake/sources/{v25['source_version_id']}/approve", headers=H("admin"), json={}).json()
+    ctl_of = {}
+    for ctl in c.get("/controls", headers=H("admin")).json():
+        ctl_of.setdefault(ctl["requirement"], []).append(ctl["key"])
+    levels = {s["key"]: s["impact_level"] for u in ("auditor", "goc-auditor") for s in c.get("/systems", headers=H(u)).json()}
+    g19, g25 = gold["requirements"]["2019"], gold["requirements"]["2025"]
+    want = set()
+    for key in set(g19) | set(g25):
+        old, new = g19.get(key), g25.get(key)
+        for ctl in ctl_of.get(key, []):
+            for sk, lvl in levels.items():
+                if (old and lvl >= old["min_level"]) or (new and lvl >= new["min_level"]):
+                    want.add((sk, ctl))
+    found = set()
+    for tenant, user in (("ssc", "reviewer"), ("goc", "goc-reviewer")):
+        run = next(r for r in c.get("/impact", headers=H(user)).json() if r["id"] == ap["impact_runs"][tenant])
+        found |= {(p["system"], p["control"]) for p in run["report"]["paths"]}
+        c.post(f"/impact/{run['id']}/reassess", headers=H(user))
     res["impact_recall"] = len(found & want) / len(want)
     res["impact_precision"] = len(found & want) / max(1, len(found))
     for miss in sorted(want - found):
         notes.append(f"impact missed {miss}")
     for extra in sorted(found - want):
         notes.append(f"impact extra {extra}")
-    c.post(f"/impact/{ap['impact_run_id']}/reassess", headers=H("reviewer"))
+    res["impact_pairs"] = len(found)
     res["rule_change_to_reassessed_seconds"] = round(time.time() - t0 + intake_seconds, 2)
-    ok1, n1 = check("after_v3")
+    ok1, n1 = check("after_2025")
 
     # 4. weeks 7-10 from the real test systems
     import system_a_ticket_classifier as A
@@ -125,10 +142,10 @@ def main() -> dict:
     res["planted_gaps_detected"] = ok / n
 
     # 5. trace completeness and high-confidence correctness
-    fs = c.get("/findings", headers=H("auditor")).json()
+    fs = [(u, f) for u in ("auditor", "goc-auditor") for f in c.get("/findings", headers=H(u)).json()]
     complete = 0
-    for f in fs:
-        t = c.get(f"/findings/{f['key']}/trace", headers=H("auditor")).json()
+    for u, f in fs:
+        t = c.get(f"/findings/{f['key']}/trace", headers=H(u)).json()
         has = t["requirement"]["key"] and t["control"]["key"] and t["policy_source"]["framework"] and t["history"]
         if t["control"]["type"] == "doc" and f["state"] not in ("na",) and f["evidence"]:
             has = has and len(t["evidence"]) == len(f["evidence"])
@@ -137,17 +154,21 @@ def main() -> dict:
         complete += bool(has)
     res["trace_complete"] = complete / len(fs)
     final_gold = {(s, ctl): st for s, ctl, st in gold["planted_gaps"]["week_10"]}
+    fs = [f for _, f in fs]
     hc = [f for f in fs if f["confidence"] >= 0.8 and (f["system"], f["control"]) in final_gold]
     res["high_conf_correct"] = (sum(f["state"] == final_gold[(f["system"], f["control"])] for f in hc) / len(hc)) if hc else 1.0
     res["audit_chain_intact"] = c.get("/audit/verify", headers=H("auditor")).json()["intact"]
     res["tickets"] = [{k: t[k] for k in ("key", "system", "title", "status")} for t in c.get("/tickets", headers=H("owner")).json()]
 
     passed = {k: res[k] >= v for k, v in TARGETS.items()}
-    lines = ["# TRL 5 evaluation report", "", f"LLM mode: `{__import__('app.config', fromlist=['x']).get_settings().llm_mode}`", "",
+    lines = ["# TRL 5 evaluation report", "",
+             "Policy change: official DADM 2019 text to the June 24, 2025 amendment (TBS XML).",
+             "Systems: four fake demo systems (SSC) and two real systems from published AIA results (IRCC, CBSA).", "", f"LLM mode: `{__import__('app.config', fromlist=['x']).get_settings().llm_mode}`", "",
              "| Measure | Result | Target | Pass |", "|---|---|---|---|"]
     for k, v in TARGETS.items():
         lines.append(f"| {k.replace('_', ' ')} | {res[k]:.2f} | {v:.2f} | {'yes' if passed[k] else 'NO'} |")
-    lines += ["", f"Rule change to full reassessment: {res['rule_change_to_reassessed_seconds']} s (target: under 1 day)",
+    lines += ["", f"Impact pairs (system, control) flagged: {res['impact_pairs']}",
+              f"Rule change to full reassessment: {res['rule_change_to_reassessed_seconds']} s (target: under 1 day)",
               f"Metric breach to ticket: {res['metric_to_ticket_seconds']} s (target: under 1 hour)",
               f"Audit chain intact: {res['audit_chain_intact']}", "", "## Tickets", ""]
     lines += [f"- {t['key']} {t['system']}: {t['title']} ({t['status']})" for t in res["tickets"]]

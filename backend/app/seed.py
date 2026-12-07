@@ -1,19 +1,40 @@
-"""Load the pilot catalogue and fake demo data. Run: python -m app.seed [--reset]"""
+"""Load the catalogue, the official sources and the demo data.
+
+  python -m app.seed [--reset] [--policy 2019|2025]
+
+By default the official DADM 2019 text is loaded, so the June 2025 amendment can be replayed as a
+real policy change (Frameworks and intake page, or the evaluation harness). Use --policy 2025 to
+start from the text in force today.
+"""
 from __future__ import annotations
 
 import hashlib
 import sys
-from pathlib import Path
 
 import yaml
 from sqlalchemy import select
 
+from . import official
 from .db import Base, create_all, get_engine, new_session
-from .models import Control, Evidence, Framework, MetricPoint, Requirement, System, Tenant, User
+from .importers import ai_register, aia
+from .models import (
+    Control,
+    Evidence,
+    Finding,
+    Framework,
+    MetricPoint,
+    RegisterEntry,
+    Requirement,
+    System,
+    Tenant,
+    User,
+)
+from .official import SEED
 from .security import CurrentUser
 from .services import audit, engine, intake
 
-SEED = Path(__file__).resolve().parent.parent / "seed"
+REGISTER_CSV = "official/gc-ai-register-2026-04.csv"
+REGISTER_SOURCE = "open.canada.ca dataset fcbc0200-79ba-4fa4-94a6-00e32facea6b (GC AI Register MVP, 2026-04)"
 
 
 def load_yaml(name: str) -> dict:
@@ -25,7 +46,63 @@ def dev_connector_key(system_key: str) -> str:
     return f"dev-connector-{system_key.lower()}"
 
 
-def seed(reset: bool = False) -> None:
+def load_policy(db, ctx: CurrentUser, version: str, auto_approve: bool = True) -> dict:
+    p = official.dadm(version)
+    return intake.receive(db, ctx, "DADM", version, p["text"], auto_approve=auto_approve, **p["kwargs"])
+
+
+def load_register(db) -> dict[str, RegisterEntry]:
+    out = {}
+    for row in ai_register.read(SEED / REGISTER_CSV):
+        if not row["ai_register_id"] or row["ai_register_id"] in out:
+            continue
+        e = RegisterEntry(register_id=row["ai_register_id"], organization=row["government_organization"],
+                          name_en=row["name_ai_system_en"], status_en=row["ai_system_status_en"],
+                          personal_info=row["involves_personal_information"].upper(),
+                          primary_users=row["ai_system_primary_users_en"], screening=ai_register.screening_hint(row),
+                          row=row, source=REGISTER_SOURCE)
+        db.add(e)
+        out[e.register_id] = e
+    db.flush()
+    return out
+
+
+def load_real_systems(db, tenant: Tenant, register: dict[str, RegisterEntry]) -> list[str]:
+    spec = load_yaml("official/systems.yaml")
+    keys = []
+    for s in spec["systems"]:
+        d = aia.load(SEED / "official" / s["aia_file"])
+        info = aia.summary(d)
+        reg = register.get(s.get("register_id", ""))
+        sysobj = System(tenant_id=tenant.id, key=s["key"], name=s["name"], owner=f"{s['department']}, {info['branch']}",
+                        intent=info["decision"][:600], status=s["status"], funding="", client=s["client"],
+                        objectives=info["program"], vendor=s["vendor"], group=s["group"], genai=False,
+                        aia_id=info["project_id"] or s.get("register_id", ""), impact_level=int(s["impact_level"]),
+                        aia_published=True, perf_metric="", perf_threshold=0.0, fair_metric="",
+                        register=dict(reg.row) if reg else {})
+        db.add(sysobj)
+        db.flush()
+        if reg:
+            reg.linked_system = sysobj.key
+        src = s["aia_file"].split("/")[-1]
+        items = [{"ctl": e["control"], "title": f"AIA answer {e['answer']}: {e['question']}",
+                  "ref": f"aia://{src}#{e['field']}", "languages": ["en", "fr"], "excerpt": e["text"],
+                  "provided_by": f"AIA results ({d['version']}), {s['department']}"} for e in aia.answers_to_evidence(d)]
+        items += [{**e, "provided_by": f"Published record, {s['department']}"} for e in s.get("evidence", [])]
+        for e in items:
+            db.add(Evidence(tenant_id=tenant.id, key=audit.next_key(db, "EV", 880), system_id=sysobj.id,
+                            control_key=e["ctl"], title=e["title"][:300], ref=e["ref"],
+                            sha256=hashlib.sha256((d["_sha256"] + e["ref"] + e["excerpt"]).encode()).hexdigest(),
+                            languages=e["languages"], excerpt=e["excerpt"], provided_by=e["provided_by"],
+                            provided_role="Published source"))
+        db.flush()
+        audit.append(db, tenant.id, "Platform", "System process", "System loaded from published AIA", s["key"],
+                     f"{src} sha256 {d['_sha256'][:12]}; level {s['impact_level']} from results PDF; register {s.get('register_id')}")
+        keys.append(s["key"])
+    return keys
+
+
+def seed(reset: bool = False, policy: str = "2019") -> None:
     if reset:
         Base.metadata.drop_all(get_engine())
     create_all()
@@ -33,7 +110,7 @@ def seed(reset: bool = False) -> None:
     if db.scalar(select(Tenant)):
         print("Database already seeded.")
         return
-    cat, demo = load_yaml("catalog.yaml"), load_yaml("demo.yaml")
+    cat, demo = official.catalog(), load_yaml("demo.yaml")
     tenants = {}
     for t in demo["tenants"]:
         tenants[t["key"]] = Tenant(**t)
@@ -58,15 +135,17 @@ def seed(reset: bool = False) -> None:
     admin = db.scalar(select(User).where(User.username == "admin"))
     ssc = tenants["ssc"]
     ctx = CurrentUser(admin.id, admin.username, admin.display_name, admin.role, ssc.id, ssc.key)
-    text = (SEED / cat["dadm_source"]).read_text(encoding="utf-8")
-    intake.receive(db, ctx, "DADM", "v2", text, clause_keys=cat["clause_keys"], auto_approve=True)
+    for v in official.dadm_versions():
+        load_policy(db, ctx, v["version"])
+        if v["version"] == policy:
+            break
 
+    register = load_register(db)
     owners = {t: db.scalar(select(User).where(User.tenant_id == tenants[t].id, User.role == "owner")) for t in tenants}
     for s in demo["systems"]:
         t = s.pop("tenant")
-        sysobj = System(tenant_id=tenants[t].id, **s,
-                        connector_key_hash=hashlib.sha256(dev_connector_key(s["key"]).encode()).hexdigest())
-        db.add(sysobj)
+        db.add(System(tenant_id=tenants[t].id, **s,
+                      connector_key_hash=hashlib.sha256(dev_connector_key(s["key"]).encode()).hexdigest()))
     db.flush()
     by_key = {s.key: s for s in db.scalars(select(System))}
     for e in demo["evidence"]:
@@ -83,17 +162,18 @@ def seed(reset: bool = False) -> None:
             for i, v in enumerate(m[kind], start=1):
                 db.add(MetricPoint(system_id=s.id, kind=kind, name=name, period=f"W{i:02d}", value=v, model_version="1.0"))
     db.flush()
+    real = load_real_systems(db, tenants["goc"], register)
     for t in tenants.values():
-        audit.append(db, t.id, "Platform", "System process", "Demo data loaded", t.key, "Fake data for the pilot")
+        note = "Real published records" if t.key == "goc" else "Fake data for the pilot"
+        audit.append(db, t.id, "Platform", "System process", "Data loaded", t.key, note)
         engine.reassess(db, t.id, "Initial assessment")
-        # initial findings that need no attention start as reviewed
-        from .models import Finding
         for f in db.scalars(select(Finding).where(Finding.tenant_id == t.id)):
             if not engine.needs_review(f):
                 f.reviewed = True
     db.commit()
-    print("Seeded:", ", ".join(sorted(by_key)))
+    print(f"Seeded DADM {policy}; systems: {', '.join(sorted(by_key) + real)}; GC AI Register rows: {len(register)}")
 
 
 if __name__ == "__main__":
-    seed(reset="--reset" in sys.argv)
+    pol = sys.argv[sys.argv.index("--policy") + 1] if "--policy" in sys.argv else "2019"
+    seed(reset="--reset" in sys.argv, policy=pol)

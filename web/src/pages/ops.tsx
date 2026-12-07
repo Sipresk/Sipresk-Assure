@@ -4,32 +4,15 @@ import { t } from "../i18n";
 import { Loading, Msg, Pill, useAction, useApi, useApp } from "../ui";
 import { Chart } from "./core";
 
-const V3_SAMPLE = `# Directive on Automated Decision-Making (illustrative version 3)
-
-1 Notice. Departments must tell clients in plain language that an automated system is used in the decision. This applies to systems at impact level II and above. The notice must be available in English and French.
-
-2 Explanation. Departments must give the client a meaningful explanation of each decision. This applies to systems at impact level I and above.
-
-3 Human involvement. A person must make the final decision. This applies to systems at impact level III and above.
-
-4 Peer review. An independent peer review must be completed before the system goes into production. This applies to systems at impact level II and above.
-
-5 Bias monitoring. Outcomes must be monitored for unintended bias, and the fairness ratio must be at least 0.85. This applies to systems at impact level II and above.
-
-6 Quality assurance. Model performance must be tested before use and monitored during use. This applies to systems at impact level I and above.
-
-7 Impact assessment. The Algorithmic Impact Assessment must be completed and its final results published. This applies to systems at impact level I and above.
-
-9 Generative AI disclosure. Content created by generative AI must be labelled as AI-generated for users. This applies to generative AI systems at impact level I and above.
-`;
-
 export function Intake() {
   const { lang, me, go } = useApp();
   const reqs = useApi<any[]>("/requirements");
   const srcs = useApi<any[]>("/intake/sources");
+  const offi = useApi<any[]>("/intake/official");
   const act = useAction();
-  const [text, setText] = useState(V3_SAMPLE);
-  const [ver, setVer] = useState("v3");
+  const [text, setText] = useState("");
+  const [ver, setVer] = useState("2025");
+  const [src, setSrc] = useState("2025");
   const admin = me.permissions.includes("framework.manage");
   const pending = srcs.data?.filter((s) => s.status === "received") ?? [];
   return (
@@ -37,9 +20,15 @@ export function Intake() {
       <h1>{t("intake", lang)}</h1>
       <h2>Receive a new policy version</h2>
       {admin ? (
-        <form className="card form" onSubmit={(e) => { e.preventDefault(); act.run(() => post("/intake/sources", { framework: "DADM", version: ver, text }), (r) => `${r.changes.length} clause changes, ${r.drafts.length} drafts.`); }}>
-          <label htmlFor="ver">Version label<input id="ver" value={ver} onChange={(e) => setVer(e.target.value)} /></label>
-          <label htmlFor="txt">Policy text (DADM; example text, not official)<textarea id="txt" rows={10} value={text} onChange={(e) => setText(e.target.value)} /></label>
+        <form className="card form" onSubmit={(e) => { e.preventDefault(); act.run(() => post("/intake/sources", src ? { framework: "DADM", version: src, official: src } : { framework: "DADM", version: ver, text }), (r) => r.note ?? `${r.changes.length} clause changes, ${r.drafts.length} drafts.`); }}>
+          <label htmlFor="src">Source<select id="src" value={src} onChange={(e) => setSrc(e.target.value)}>
+            {(offi.data ?? []).map((v) => <option key={v.version} value={v.version}>Official DADM {v.version}: {v.label}</option>)}
+            <option value="">Paste text</option></select></label>
+          {src === "" && <>
+            <label htmlFor="ver">Version label<input id="ver" value={ver} onChange={(e) => setVer(e.target.value)} /></label>
+            <label htmlFor="txt">Policy text (one numbered clause per line, for example "6.2.1. Notice. ...")<textarea id="txt" rows={10} value={text} onChange={(e) => setText(e.target.value)} /></label>
+          </>}
+          <p className="muted">The platform starts with the official 2019 text. Loading the official 2025 text replays the real June 24, 2025 amendment.</p>
           <button className="primary" type="submit">Compare and draft</button>
           <Msg msg={act.msg} />
         </form>
@@ -47,17 +36,17 @@ export function Intake() {
       {pending.map((s) => (
         <div className="card" key={s.id}>
           <b>{s.framework} {s.version}: drafts waiting for approval</b>
-          <div className="tbl"><table><thead><tr><th>Requirement</th><th>Change</th><th>Applies from</th><th>Criteria</th><th>Draft confidence</th><th>Rationale</th></tr></thead>
-            <tbody>{s.drafts.map((d: any) => <tr key={d.id}><td className="mono">{d.key} v{d.version}</td><td><span className="tag">{d.change}</span></td>
+          <div className="tbl"><table><thead><tr><th>Requirement</th><th>Clause</th><th>Change</th><th>Applies from</th><th>Criteria</th><th>Draft confidence</th><th>Rationale</th></tr></thead>
+            <tbody>{s.drafts.map((d: any) => <tr key={d.id}><td><span className="mono">{d.key} v{d.version}</span><div>{d.title}</div></td><td className="mono">{d.clause}</td><td><span className="tag">{d.change}</span></td>
               <td>Level {d.min_level}{d.genai_only ? ", generative only" : ""}</td><td className="mono">{JSON.stringify(d.criteria)}</td>
               <td className="mono">{d.confidence?.toFixed(2)}</td><td className="wide">{d.rationale}</td></tr>)}</tbody></table></div>
           <button className="primary" disabled={!admin} onClick={() => act.run(() => post(`/intake/sources/${s.id}/approve`, {}), (r) => { setTimeout(() => go("impact"), 600); return `Approved ${r.approved.length}. Impact: ${r.impact?.systems.length ?? 0} systems flagged.`; })}>Approve all and run impact analysis</button>
         </div>))}
       <h2>Requirements</h2>
       {reqs.data ? (
-        <div className="tbl"><table><thead><tr><th>Requirement</th><th>Framework</th><th>Version</th><th>Status</th><th>Applies from</th><th>Controls</th><th>Criteria</th></tr></thead>
+        <div className="tbl"><table><thead><tr><th>Requirement</th><th>Framework</th><th>Clause</th><th>Version</th><th>Status</th><th>Applies from</th><th>Controls</th><th>Criteria</th></tr></thead>
           <tbody>{reqs.data.map((r) => <tr key={`${r.key}${r.version}`} className={r.status === "retired" ? "faded" : ""}>
-            <td><span className="mono">{r.key}</span><div>{lang === "fr" && r.title_fr ? r.title_fr : r.title_en}</div></td><td>{r.framework}</td><td className="mono">v{r.version}</td>
+            <td><span className="mono">{r.key}</span><div>{lang === "fr" && r.title_fr ? r.title_fr : r.title_en}</div></td><td>{r.framework}</td><td className="mono">{r.clause}</td><td className="mono">v{r.version}</td>
             <td>{r.status === "active" ? <span className="st met">Active</span> : <span className="st na">Retired</span>}</td>
             <td>Level {r.min_level}{r.genai_only ? ", generative only" : ""}</td><td className="mono">{r.controls.join(", ")}</td><td className="mono">{JSON.stringify(r.criteria)}</td></tr>)}</tbody></table></div>
       ) : <Loading error={reqs.error} />}

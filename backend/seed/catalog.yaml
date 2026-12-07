@@ -1,6 +1,10 @@
-# Framework catalogue for the pilot. DADM requirements are created from seed/policies/dadm_v2.md
-# by the intake module; clause_keys gives each clause a stable requirement key. Wording is
-# illustrative, not official text.
+# Framework catalogue. DADM requirements come from the official TBS XML text (seed/official/), read by
+# app/importers/dadm_xml.py and turned into requirement drafts by the intake module.
+#
+# dadm_official lists the official versions in order. clause_keys gives each clause a stable
+# requirement key, so a clause that changes number between versions keeps its key (for example peer
+# review is 6.3.4 in the 2019 text and 6.3.7 in the 2025 text). Clauses a version does not list are
+# retired when that version is approved.
 frameworks:
   - {code: DADM, name_en: Directive on Automated Decision-Making, name_fr: Directive sur la prise de décisions automatisée, kind: core}
   - {code: PSD, name_en: Policy on Service and Digital, name_fr: Politique sur les services et le numérique, kind: core}
@@ -8,17 +12,105 @@ frameworks:
   - {code: ETH, name_en: AI ethics and responsibilities, name_fr: Éthique et responsabilités en matière d'IA, kind: core}
   - {code: NIST, name_en: NIST AI Risk Management Framework (extension pack), name_fr: Cadre de gestion des risques de l'IA du NIST (module d'extension), kind: extension}
 
-dadm_source: policies/dadm_v2.md
-clause_keys:  # DADM clause number -> requirement key
-  "1": R-NOTICE
-  "2": R-EXPLAIN
-  "3": R-HUMAN
-  "4": R-PEER
-  "5": R-BIAS
-  "6": R-QUALITY
-  "7": R-AIA
-  "8": R-TRAIN
-  "9": R-GENAI
+dadm_official:
+  - version: "2019"
+    label: Original text (2019), archived April 24, 2023
+    file: official/dadm-2019-archived-2023-04-24-en.xml
+    clause_keys:
+      "6.1.1": R-AIA
+      "6.1.2": R-AIA-APPLY
+      "6.1.3": R-AIA-UPDATE
+      "6.1.4": R-AIA-PUBLISH
+      "6.2.1": R-NOTICE
+      "6.2.2": R-NOTICE-PLAIN
+      "6.2.3": R-EXPLAIN
+      "6.2.4": R-LICENCE
+      "6.2.5": R-PROPRIETARY
+      "6.2.6": R-SOURCE-CODE
+      "6.2.7": R-SOURCE-ACCESS
+      "6.2.8": R-DOCUMENT
+      "6.3.1": R-BIAS
+      "6.3.2": R-MONITOR
+      "6.3.3": R-QUALITY
+      "6.3.4": R-PEER
+      "6.3.5": R-TRAIN
+      "6.3.6": R-CONTINGENCY
+      "6.3.7": R-SECURITY
+      "6.3.8": R-LEGAL
+      "6.3.9": R-HUMAN
+      "6.3.10": R-APPROVAL
+      "6.4.1": R-RECOURSE
+      "6.5.1": R-REPORT
+  - version: "2025"
+    label: Amended text in force June 24, 2025
+    file: official/dadm-2025-06-24-en.xml
+    clause_keys:
+      "6.1.1": R-AIA
+      "6.1.2": R-AIA-APPLY
+      "6.1.3": R-AIA-UPDATE
+      "6.2.1": R-NOTICE
+      "6.2.2": R-NOTICE-PLAIN
+      "6.2.3": R-EXPLAIN
+      "6.2.4": R-LICENCE
+      "6.2.5": R-COMPONENTS
+      "6.2.6": R-PROPRIETARY
+      "6.2.7": R-DOCUMENT
+      "6.3.1": R-BIAS
+      "6.3.2": R-MONITOR
+      "6.3.3": R-HUMAN-RIGHTS
+      "6.3.4": R-FEEDBACK
+      "6.3.5": R-QUALITY
+      "6.3.6": R-DATA-GOV
+      "6.3.7": R-PEER
+      "6.3.8": R-GBA
+      "6.3.9": R-TRAIN
+      "6.3.10": R-SECURITY
+      "6.3.11": R-INTEGRITY
+      "6.3.12": R-LEGAL
+      "6.3.13": R-HUMAN
+      "6.3.14": R-APPROVAL
+      "6.4.1": R-RECOURSE
+      "6.5.1": R-REPORT
+      "6.5.2": R-REPORT-FAIR
+
+# Short titles shown in the interface (the full clause text is kept on each requirement version).
+requirement_titles:
+  R-AIA: [Complete the AIA before production, Remplir l'EIA avant la production]
+  R-AIA-APPLY: [Apply the Appendix C requirements for the AIA level, Appliquer les exigences de l'annexe C selon le niveau de l'EIA]
+  R-AIA-UPDATE: [Keep the AIA up to date, Tenir l'EIA à jour]
+  R-AIA-PUBLISH: [Release the final AIA results, Publier les résultats finaux de l'EIA]
+  R-NOTICE: [Give notice that an automated system is used, Aviser qu'un système automatisé est utilisé]
+  R-NOTICE-PLAIN: [Make notices prominent and in plain language, Rendre les avis visibles et en langage clair]
+  R-EXPLAIN: [Explain how and why the decision was made, Expliquer comment et pourquoi la décision a été prise]
+  R-LICENCE: [Choose the licence for software components, Choisir la licence des composants logiciels]
+  R-COMPONENTS: [Keep all released versions of software components, Conserver toutes les versions des composants logiciels]
+  R-PROPRIETARY: [Keep the right to access and test proprietary components, Conserver le droit d'accéder aux composants propriétaires et de les tester]
+  R-SOURCE-CODE: [Release custom source code, Publier le code source personnalisé]
+  R-SOURCE-ACCESS: [Set access limits on released source code, Fixer les restrictions d'accès au code source publié]
+  R-DOCUMENT: [Document the decisions of the system, Documenter les décisions du système]
+  R-BIAS: [Test for bias before production, Vérifier les biais avant la production]
+  R-MONITOR: [Monitor outcomes on a schedule, Surveiller les résultats selon un calendrier]
+  R-HUMAN-RIGHTS: [Assess human rights in testing and monitoring, Évaluer les droits de la personne dans les essais et la surveillance]
+  R-FEEDBACK: [Record feedback, overrides and failures and act on them, Consigner les commentaires, dérogations et défaillances et agir]
+  R-QUALITY: [Validate training and input data quality, Valider la qualité des données d'entraînement et d'entrée]
+  R-DATA-GOV: [Make data traceable, protected and lawfully handled, Rendre les données traçables, protégées et traitées légalement]
+  R-PEER: [Get a peer review and publish it, Obtenir un examen par les pairs et le publier]
+  R-GBA: [Complete a Gender-based Analysis Plus, Réaliser une analyse comparative entre les sexes plus]
+  R-TRAIN: [Train employees who work with the system, Former les employés qui utilisent le système]
+  R-CONTINGENCY: [Have a contingency plan, Avoir un plan d'urgence]
+  R-SECURITY: [Assess security risks and protect the system, Évaluer les risques de sécurité et protéger le système]
+  R-INTEGRITY: [Protect data and model integrity from tampering, Protéger l'intégrité des données et du modèle]
+  R-LEGAL: [Consult legal services from the concept stage, Consulter les services juridiques dès la conception]
+  R-HUMAN: [Ensure human involvement in decisions, Assurer la participation humaine aux décisions]
+  R-APPROVAL: [Get approval to operate, Obtenir l'approbation d'exploitation]
+  R-RECOURSE: [Inform clients of recourse options, Informer les clients des recours]
+  R-REPORT: [Publish effectiveness and efficiency results, Publier les résultats d'efficacité et d'efficience]
+  R-REPORT-FAIR: [Publish how use is fair and respects human rights, Publier comment l'utilisation est équitable et respecte les droits]
+
+# Departmental operating parameters. These are not in the DADM; a department sets them. They are
+# added to the drafted requirement and shown as such.
+requirement_defaults:
+  R-MONITOR: {threshold: 0.80, note: "SSC operating threshold for fairness ratios (not in the DADM)."}
 
 fixed_requirements:  # frameworks without a source text in the pilot
   - {key: R-INV, fw: PSD, clause_ref: "Inventory", title_en: Record the system in the departmental inventory, title_fr: Inscrire le système dans l'inventaire du ministère, min_level: 1}
@@ -26,20 +118,68 @@ fixed_requirements:  # frameworks without a source text in the pilot
   - {key: R-AIS-OVERSIGHT, fw: AIS, clause_ref: "Human oversight", title_en: Name an accountable owner for each AI system, title_fr: Désigner un responsable pour chaque système d'IA, min_level: 1}
   - {key: R-NIST-MAP-1, fw: NIST, clause_ref: "MAP 1.1", title_en: Document the intended purpose and context of use, title_fr: Documenter l'objectif prévu et le contexte d'utilisation, min_level: 1}
 
+# Controls. A rubric lists what document evidence must show. In a rubric, "a/b" means a or b.
 controls:
+  - {key: CTL-AIA, req: R-AIA, type: aia, title_en: Final AIA results published on the Open Government Portal, title_fr: Résultats finaux de l'EIA publiés sur le Portail du gouvernement ouvert}
+  - {key: CTL-AIA-PUBLISH, req: R-AIA-PUBLISH, type: aia, title_en: Final AIA results released, title_fr: Résultats finaux de l'EIA diffusés}
+  - {key: CTL-AIA-APPLY, req: R-AIA-APPLY, type: doc, title_en: Appendix C requirements mapped to the AIA level, title_fr: Exigences de l'annexe C associées au niveau de l'EIA,
+     rubric: "The evidence must mention appendix c and impact level."}
+  - {key: CTL-AIA-UPDATE, req: R-AIA-UPDATE, type: doc, title_en: AIA reviewed on a schedule and after changes, title_fr: EIA revue selon un calendrier et après les changements,
+     rubric: "The evidence must mention updated/reviewed and scope/functionality."}
   - {key: CTL-NOTICE, req: R-NOTICE, type: doc, title_en: Notice appears on the client form and decision letter, title_fr: L'avis figure sur le formulaire et la lettre de décision,
-     rubric: "The evidence must mention automated, decision and notice."}
+     rubric: "The evidence must mention automated/tools, decision/processing and notice."}
+  - {key: CTL-NOTICE-PLAIN, req: R-NOTICE-PLAIN, type: doc, title_en: Notice is prominent and in plain language, title_fr: L'avis est visible et en langage clair,
+     rubric: "The evidence must mention plain language and notice."}
   - {key: CTL-EXPLAIN, req: R-EXPLAIN, type: doc, title_en: Plain-language explanation is available for decisions, title_fr: Une explication en langage clair est disponible,
      rubric: "The evidence must mention explanation and decision."}
-  - {key: CTL-HUMAN, req: R-HUMAN, type: doc, title_en: Workflow requires human sign-off on final decisions, title_fr: Le processus exige l'approbation d'une personne,
-     rubric: "The evidence must show officer, approve and final decision."}
+  - {key: CTL-LICENCE, req: R-LICENCE, type: doc, title_en: Licence decision recorded for components, title_fr: Décision de licence consignée pour les composants,
+     rubric: "The evidence must mention licence/license and open source."}
+  - {key: CTL-COMPONENTS, req: R-COMPONENTS, type: doc, title_en: Released component versions are kept, title_fr: Les versions des composants sont conservées,
+     rubric: "The evidence must mention released versions and safeguarded/kept."}
+  - {key: CTL-PROPRIETARY, req: R-PROPRIETARY, type: doc, title_en: Contract keeps the right to access and test, title_fr: Le contrat conserve le droit d'accès et d'essai,
+     rubric: "The evidence must mention right to access, test and audit."}
+  - {key: CTL-SOURCE-CODE, req: R-SOURCE-CODE, type: doc, title_en: Custom source code released, title_fr: Code source personnalisé publié,
+     rubric: "The evidence must mention source code and released."}
+  - {key: CTL-SOURCE-ACCESS, req: R-SOURCE-ACCESS, type: doc, title_en: Access limits set on released code, title_fr: Restrictions d'accès fixées pour le code publié,
+     rubric: "The evidence must mention source code and access restrictions."}
+  - {key: CTL-DOCUMENT, req: R-DOCUMENT, type: doc, title_en: Audit trail records each decision with the system version, title_fr: La piste de vérification consigne chaque décision et la version du système,
+     rubric: "The evidence must mention audit trail, system version and change log/change control."}
+  - {key: CTL-BIAS-TEST, req: R-BIAS, type: doc, title_en: Data and model tested for bias before production, title_fr: Données et modèle vérifiés pour les biais avant la production,
+     rubric: "The evidence must mention bias, tested and model/rules."}
+  - {key: CTL-BIAS, req: R-MONITOR, type: metric, metric: fair, title_en: Fairness metric stays at or above threshold, title_fr: La mesure d'équité reste au-dessus du seuil}
+  - {key: CTL-PERF, req: R-MONITOR, type: metric, metric: perf, title_en: Primary quality metric stays at or above the system threshold, title_fr: La mesure de qualité reste au-dessus du seuil du système}
+  - {key: CTL-HUMAN-RIGHTS, req: R-HUMAN-RIGHTS, type: doc, title_en: Testing and monitoring cover human rights, title_fr: Les essais et la surveillance couvrent les droits de la personne,
+     rubric: "The evidence must mention human rights and charter."}
+  - {key: CTL-FEEDBACK, req: R-FEEDBACK, type: doc, title_en: Feedback and overrides are logged and used, title_fr: Les commentaires et dérogations sont consignés et utilisés,
+     rubric: "The evidence must mention feedback, override and logged."}
+  - {key: CTL-DATAQ, req: R-QUALITY, type: doc, title_en: Data quality checks are documented, title_fr: Les vérifications de la qualité des données sont documentées,
+     rubric: "The evidence must mention data quality and outdated."}
+  - {key: CTL-DATA-GOV, req: R-DATA-GOV, type: doc, title_en: Privacy assessment and access control in place, title_fr: Évaluation de la vie privée et contrôle d'accès en place,
+     rubric: "The evidence must mention privacy impact assessment and access."}
   - {key: CTL-PEER, req: R-PEER, type: doc, title_en: Independent peer review report on file, title_fr: Rapport d'examen par les pairs indépendant au dossier,
      rubric: "The evidence must mention independent, peer review and findings."}
-  - {key: CTL-BIAS, req: R-BIAS, type: metric, metric: fair, title_en: Fairness metric stays at or above threshold, title_fr: La mesure d'équité reste au-dessus du seuil}
-  - {key: CTL-PERF, req: R-QUALITY, type: metric, metric: perf, title_en: Primary quality metric stays at or above the system threshold, title_fr: La mesure de qualité reste au-dessus du seuil du système}
-  - {key: CTL-AIA, req: R-AIA, type: aia, title_en: Final AIA results published on the Open Government Portal, title_fr: Résultats finaux de l'EIA publiés sur le Portail du gouvernement ouvert}
+  - {key: CTL-GBA, req: R-GBA, type: doc, title_en: Gender-based Analysis Plus done, title_fr: Analyse comparative entre les sexes plus réalisée,
+     rubric: "The evidence must mention gender-based analysis plus."}
   - {key: CTL-TRAIN, req: R-TRAIN, type: doc, title_en: Training records for operators, title_fr: Dossiers de formation des opérateurs,
-     rubric: "The evidence must mention training, completed and operators."}
+     rubric: "The evidence must mention training/trained/course, completed/must and operators/staff/officers."}
+  - {key: CTL-CONTINGENCY, req: R-CONTINGENCY, type: doc, title_en: Contingency plan or backup process, title_fr: Plan d'urgence ou processus de relève,
+     rubric: "The evidence must mention contingency/backup and unavailable."}
+  - {key: CTL-SECURITY, req: R-SECURITY, type: doc, title_en: Security risk assessment done, title_fr: Évaluation des risques de sécurité réalisée,
+     rubric: "The evidence must mention risk assessment and security."}
+  - {key: CTL-INTEGRITY, req: R-INTEGRITY, type: doc, title_en: Data and model protected from tampering, title_fr: Données et modèle protégés contre l'altération,
+     rubric: "The evidence must mention tampering and integrity."}
+  - {key: CTL-LEGAL, req: R-LEGAL, type: doc, title_en: Legal services consulted, title_fr: Services juridiques consultés,
+     rubric: "The evidence must mention legal services."}
+  - {key: CTL-HUMAN, req: R-HUMAN, type: doc, title_en: Workflow requires human sign-off on final decisions, title_fr: Le processus exige l'approbation d'une personne,
+     rubric: "The evidence must show officer, approve and final decision."}
+  - {key: CTL-APPROVAL, req: R-APPROVAL, type: doc, title_en: Approval to operate on file, title_fr: Approbation d'exploitation au dossier,
+     rubric: "The evidence must mention approval/approved and operate/production."}
+  - {key: CTL-RECOURSE, req: R-RECOURSE, type: doc, title_en: Clients told how to challenge the decision, title_fr: Les clients savent comment contester la décision,
+     rubric: "The evidence must mention recourse and challenge."}
+  - {key: CTL-REPORT, req: R-REPORT, type: doc, title_en: Effectiveness and efficiency results published, title_fr: Résultats d'efficacité publiés,
+     rubric: "The evidence must mention effectiveness, efficiency and published."}
+  - {key: CTL-REPORT-FAIR, req: R-REPORT-FAIR, type: doc, title_en: Fairness and human rights information published, title_fr: Information sur l'équité et les droits publiée,
+     rubric: "The evidence must mention fair, human rights and published."}
   - {key: CTL-INV, req: R-INV, type: auto, title_en: System has a complete registry record, title_fr: Le système a un dossier complet au registre}
   - {key: CTL-LIMITS, req: R-TRANSP, type: doc, title_en: Model card lists known limitations and error rates, title_fr: La fiche du modèle indique les limites et les taux d'erreur,
      rubric: "The evidence must mention limitations and error rate."}

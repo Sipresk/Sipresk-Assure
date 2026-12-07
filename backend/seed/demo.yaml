@@ -1,7 +1,9 @@
-# Demo tenants, users, systems, evidence and six weeks of metrics. All of it is fake.
+# Demo tenants, users, systems, evidence and six weeks of metrics. Systems SYS-A to SYS-X and their
+# evidence are fake. The goc tenant holds real systems loaded from seed/official/systems.yaml.
 tenants:
   - {key: ssc, name_en: Shared Services Canada, name_fr: Services partagés Canada}
   - {key: demo2, name_en: Second department (isolation test), name_fr: Deuxième ministère (test d'isolement)}
+  - {key: goc, name_en: Published GC records (real data), name_fr: Dossiers publiés du GC (données réelles)}
 
 users:
   - {username: owner, display_name: A. Singh, role: owner, tenant: ssc}
@@ -11,6 +13,9 @@ users:
   - {username: auditor, display_name: R. Chen, role: auditor, tenant: ssc}
   - {username: platform, display_name: Platform Admin, role: platform_admin, tenant: ssc}
   - {username: owner2, display_name: K. Roy, role: owner, tenant: demo2}
+  - {username: goc-admin, display_name: Analyst (admin), role: admin, tenant: goc}
+  - {username: goc-reviewer, display_name: Analyst (reviewer), role: reviewer, tenant: goc}
+  - {username: goc-auditor, display_name: Analyst (auditor), role: auditor, tenant: goc}
 
 systems:
   - {key: SYS-A, tenant: ssc, name: Ticket classifier, owner: Service Desk Modernization, intent: Sort service desk tickets by category and priority,

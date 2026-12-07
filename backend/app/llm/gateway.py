@@ -88,7 +88,7 @@ class LLMGateway:
                        headers={"Authorization": f"Bearer {self.s.llm_api_key}"}, timeout=self.s.llm_timeout_s)
         r.raise_for_status()
         content = r.json()["choices"][0]["message"]["content"]
-        m = re.search(r"\{.*\}", content, re.S)
+        m = re.search(r"\{.*\}", content, re.DOTALL)
         return json.loads(m.group(0)) if m else {}
 
     # ---- offline mock (deterministic rules over the sanitized text) ----
@@ -101,7 +101,8 @@ class LLMGateway:
                 lvl = {"i": 1, "ii": 2, "iii": 3, "iv": 4}.get(m.group(1), None) or int(m.group(1))
             langs = ["en", "fr"] if ("english and french" in t or "both official languages" in t) else (["en"] if "english" in t else [])
             th = re.search(r"(?:at least|not below|minimum of)\s+(0\.\d+)", t)
-            sentence = re.split(r"(?<=[.!?])\s", text.strip())[0]
+            parts = re.split(r"(?<=[.!?])\s", text.strip())
+            sentence = next((x for x in parts if len(x.split()) >= 6), parts[0])  # skip a short heading
             return {
                 "obligation": sentence[:240],
                 "min_level": lvl,
@@ -115,9 +116,15 @@ class LLMGateway:
         ev_l = ev.lower()
         if len(ev_l.strip()) < 20:
             return {"verdict": "unable", "reason": "The evidence text is too short to judge.", "missing": ["evidence text"]}
-        needs = [w for w in re.findall(r"must (?:mention|include|show) ([a-z ,]+)", rub.lower()) for w in re.split(r",| and ", w)]
+        needs = [w for w in re.findall(r"must (?:mention|include|show) ([a-z /,\-]+)", rub.lower()) for w in re.split(r",| and ", w)]
         needs = [n.strip() for n in needs if n.strip()]
-        missing = [n for n in needs if n not in ev_l]
+        sentences = [x for x in re.split(r"(?<=[.!?;])\s+|\n+", ev_l) if x.strip()]
+        neg = re.compile(r"\b(not|no|never|without|none|cannot)\b|n't")
+
+        def shown(need: str) -> bool:  # "a/b" means a or b; a point stated only in negative sentences is missing
+            return any(alt.strip() in x and not neg.search(x) for alt in need.split("/") for x in sentences)
+
+        missing = [n for n in needs if not shown(n)]
         if needs and not missing:
             return {"verdict": "met", "reason": "The evidence covers every point in the rubric.", "missing": []}
         if needs and len(missing) < len(needs):

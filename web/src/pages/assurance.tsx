@@ -117,7 +117,7 @@ export function Register() {
   return (
     <>
       <h1>{t("register", lang)}</h1>
-      <p className="muted">Only approved, publishable fields. Field names are our draft mapping to the GC AI Register and must be confirmed with TBS.</p>
+      <p className="muted">Only approved, publishable fields, using the column names of the published GC AI Register. Values already in the register are kept; the platform fills the gaps.</p>
       <button className="primary" onClick={() => navigator.clipboard.writeText(json).then(() => setMsg("Copied."), () => setMsg("Copy was blocked; select the text instead."))}>Copy JSON</button>
       <Msg msg={msg} />
       <pre>{json}</pre>
@@ -142,6 +142,43 @@ export function Privacy() {
       {out && (out.blocked ? <p className="locked">Blocked: {out.reason}</p> : <>
         <pre>{out.sanitized}</pre>
         <p className="note">Classification: {out.classification} · replaced: {Object.entries(out.counts).map(([k, v]) => `${k} ${v}`).join(", ") || "nothing"}</p></>)}
+    </>
+  );
+}
+
+export function GcRegister() {
+  const { lang, go } = useApp();
+  const sum = useApi<any>("/gc-register/summary");
+  const [q, setQ] = useState("");
+  const [scr, setScr] = useState("");
+  const [sel, setSel] = useState<any>(null);
+  const list = useApi<any>(`/gc-register?limit=100&q=${encodeURIComponent(q)}&screening=${encodeURIComponent(scr)}`);
+  return (
+    <>
+      <h1>{t("gcregister", lang)}</h1>
+      <p className="muted">Real data: {sum.data?.source}. Read-only and the same for every department. The screening hint is a first sort, not a scope decision.</p>
+      {sum.data && <div className="tiles">
+        <div className="tile"><b>{sum.data.total}</b><span>Registered systems</span></div>
+        <div className="tile"><b>{sum.data.by_status["In production"] ?? 0}</b><span>In production</span></div>
+        <div className="tile"><b>{sum.data.by_personal_info["Y"] ?? 0}</b><span>Use personal information</span></div>
+        <div className="tile"><b>{sum.data.by_screening["check first"] ?? 0}</b><span>Check first (public + personal information)</span></div>
+        <div className="tile"><b>{sum.data.linked_to_governed_systems}</b><span>Linked to governed systems</span></div>
+      </div>}
+      <div className="row">
+        <label htmlFor="gq">Search<input id="gq" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or register ID" /></label>
+        <label htmlFor="gs">Screening<select id="gs" value={scr} onChange={(e) => setScr(e.target.value)}>
+          <option value="">All</option><option>check first</option><option>check</option><option>likely out of scope</option></select></label>
+      </div>
+      {list.data ? (
+        <div className="tbl"><p className="muted">{list.data.total} results{list.data.total > 100 ? ", first 100 shown" : ""}.</p>
+          <table><thead><tr><th>Register ID</th><th>System</th><th>Organization</th><th>Status</th><th>Users</th><th>Personal info</th><th>Screening</th><th>Governed here</th></tr></thead>
+            <tbody>{list.data.items.map((e: any) => <tr key={e.register_id} onClick={() => api(`/gc-register/${e.register_id}`).then(setSel)} style={{ cursor: "pointer" }}>
+              <td className="mono">{e.register_id}</td><td>{lang === "fr" && e.name_fr ? e.name_fr : e.name}</td><td>{e.organization.split(" / ")[lang === "fr" ? 1 : 0] ?? e.organization}</td>
+              <td>{e.status || "(blank)"}</td><td>{e.primary_users}</td><td>{e.personal_info || "?"}</td><td><span className="tag">{e.screening}</span></td>
+              <td>{e.linked_system && e.linked_system !== "(other department)" ? <a href="#" onClick={(ev) => { ev.preventDefault(); ev.stopPropagation(); go("system", e.linked_system); }}>{e.linked_system}</a> : e.linked_system}</td></tr>)}</tbody></table></div>
+      ) : <Loading error={list.error} />}
+      {sel && <div className="card"><b>{sel.register_id}: {sel.name}</b>
+        <dl>{Object.entries(sel.row).filter(([k, v]) => v && k.endsWith(lang === "fr" ? "_fr" : "_en")).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl></div>}
     </>
   );
 }

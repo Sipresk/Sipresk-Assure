@@ -4,16 +4,17 @@ import { Lang, t } from "./i18n";
 import { Ctx, Loading } from "./ui";
 import { Dashboard, Findings, Review, SystemDetail, Systems } from "./pages/core";
 import { Impact, Intake, Monitoring, Tickets } from "./pages/ops";
-import { Audit, Graph, Privacy, Register, Trace } from "./pages/assurance";
+import { Audit, GcRegister, Graph, Privacy, Register, Trace } from "./pages/assurance";
 
 const NAV: [string, string[]][] = [
   ["overview", ["dashboard"]],
   ["governance", ["systems", "intake", "graph", "findings", "review"]],
   ["operations", ["monitoring", "impact", "tickets"]],
-  ["assurance", ["audit", "trace", "register", "privacy"]],
+  ["assurance", ["audit", "trace", "register", "gcregister", "privacy"]],
 ];
 const DEMO_USERS = [["owner", "System owner"], ["reviewer", "Compliance reviewer"], ["admin", "Framework admin"],
-  ["approver", "Approver"], ["auditor", "Auditor"], ["platform", "Platform admin"], ["owner2", "Owner, second tenant"]];
+  ["approver", "Approver"], ["auditor", "Auditor"], ["platform", "Platform admin"], ["owner2", "Owner, second tenant"],
+  ["goc-reviewer", "Reviewer, real GC records"], ["goc-auditor", "Auditor, real GC records"], ["goc-admin", "Admin, real GC records"]];
 
 function readHash(): [string, string | undefined] {
   const [v, arg] = location.hash.slice(1).split("-SEP-");
@@ -50,6 +51,7 @@ export default function App() {
       case "audit": return <Audit />;
       case "trace": return <Trace id={arg} />;
       case "register": return <Register />;
+      case "gcregister": return <GcRegister />;
       case "privacy": return <Privacy />;
       default: return <Dashboard />;
     }

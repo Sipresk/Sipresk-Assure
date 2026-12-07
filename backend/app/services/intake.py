@@ -17,7 +17,8 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Control, Framework, Requirement, SourceVersion
+from ..models import Control, Framework, Requirement, SourceVersion, System, Tenant
+from ..privacy import PrivacyBlocked
 from ..security import CurrentUser
 from . import audit, impact
 from .engine import active_requirement, gateway_for
@@ -62,6 +63,37 @@ def diff_clauses(old: dict[str, str], new: dict[str, str]) -> list[dict]:
     return out
 
 
+def diff_by_key(old: dict[str, str], old_keys: dict[str, str], new: dict[str, str], new_keys: dict[str, str],
+                fw_code: str) -> list[dict]:
+    """Compare two versions clause by clause using stable requirement keys instead of clause numbers.
+
+    A clause can change number between versions (peer review is 6.3.4 in 2019 and 6.3.7 in 2025). With
+    a key map, the same obligation is compared with itself, whatever its number.
+    """
+    def by_key(clauses, keys):
+        return {keys.get(c) or f"R-{fw_code}-{c}": (c, t) for c, t in clauses.items()}
+    o, n = by_key(old, old_keys), by_key(new, new_keys)
+    out = []
+    for key, (clause, text) in n.items():
+        if key not in o:
+            out.append({"key": key, "clause": clause, "change": "added", "new": text})
+            continue
+        oc, ot = o[key]
+        if ot == text:
+            if oc != clause:
+                out.append({"key": key, "clause": clause, "change": "moved", "from": oc, "new": text})
+            continue
+        ch = {"key": key, "clause": clause, "change": "modified", "old": ot, "new": text,
+              "similarity": round(difflib.SequenceMatcher(None, ot, text).ratio(), 3)}
+        if oc != clause:
+            ch["from"] = oc
+        out.append(ch)
+    for key, (clause, text) in o.items():
+        if key not in n:
+            out.append({"key": key, "clause": clause, "change": "retired", "old": text})
+    return out
+
+
 def _title(text: str) -> str:
     head, _, rest = text.partition(".")
     return (rest.strip().split(". ")[0] if rest else head).rstrip(".")[:280]
@@ -78,7 +110,8 @@ def _fields_from_extraction(v: dict) -> tuple[int, bool, dict]:
 
 
 def receive(db: Session, user: CurrentUser, framework_code: str, version: str, text: str,
-            clause_keys: dict[str, str] | None = None, auto_approve: bool = False) -> dict:
+            clause_keys: dict[str, str] | None = None, auto_approve: bool = False,
+            titles: dict[str, list[str]] | None = None, defaults: dict[str, dict] | None = None) -> dict:
     fw = db.scalar(select(Framework).where(Framework.code == framework_code))
     if not fw:
         raise ValueError(f"Unknown framework {framework_code}")
@@ -92,30 +125,53 @@ def receive(db: Session, user: CurrentUser, framework_code: str, version: str, t
     db.flush()
     old = parse_clauses(prev.text) if prev else {}
     new = parse_clauses(text)
-    changes = diff_clauses(old, new)
+    if clause_keys:
+        old_keys = {r.clause_ref: r.key for r in db.scalars(select(Requirement).where(
+            Requirement.framework_id == fw.id, Requirement.status == "active"))}
+        changes = diff_by_key(old, old_keys, new, clause_keys, fw.code)
+    else:
+        changes = diff_clauses(old, new)
     gw = gateway_for(user.tenant_key)
-    clause_keys = clause_keys or {}
+    clause_keys, titles, defaults = clause_keys or {}, titles or {}, defaults or {}
     drafts = []
     for ch in changes:
-        if ch["change"] == "moved":
+        key = ch.get("key") or clause_keys.get(ch["clause"]) or _key_for_clause(db, fw, ch["clause"]) or f"R-{fw.code}-{ch['clause']}"
+        if ch["change"] == "moved" and not ch.get("key"):
             continue
-        key = clause_keys.get(ch["clause"]) or _key_for_clause(db, fw, ch["clause"]) or f"R-{fw.code}-{ch['clause']}"
         cur = active_requirement(db, key)
         ver = (cur.version + 1) if cur else _next_version(db, key)
-        if ch["change"] == "retired":
+        t_en, t_fr = (titles.get(key) or [None, None])[:2]
+        if ch["change"] == "moved":
+            d = Requirement(framework_id=fw.id, key=key, version=ver, status="draft", clause_ref=ch["clause"],
+                            title_en=cur.title_en, title_fr=cur.title_fr, min_level=cur.min_level, genai_only=cur.genai_only,
+                            criteria=dict(cur.criteria or {}), source_version_id=sv.id, change_kind="moved", draft_confidence=1.0,
+                            draft_rationale=f"Same text, new number (was {ch['from']}).")
+        elif ch["change"] == "retired":
             d = Requirement(framework_id=fw.id, key=key, version=ver, status="draft", clause_ref=ch["clause"],
                             title_en=cur.title_en if cur else _title(ch["old"]), min_level=cur.min_level if cur else 1,
                             criteria={}, source_version_id=sv.id, change_kind="retired", draft_confidence=1.0,
                             draft_rationale="Clause no longer present in the new version.")
         else:
-            ans = gw.extract_requirement(ch["new"])
-            lvl, genai, crit = _fields_from_extraction(ans.value)
+            try:
+                ans = gw.extract_requirement(ch["new"])
+                lvl, genai, crit = _fields_from_extraction(ans.value)
+                conf = ans.confidence
+                why = (f"{ans.value.get('obligation', '')} [model {ans.model}, prompt {ans.prompt_version}, "
+                       f"privacy: {ans.privacy_summary}]")
+            except PrivacyBlocked as e:
+                lvl, genai, crit, conf = (cur.min_level if cur else 1), False, {}, 0.0
+                why = f"Not sent to the model: {e} A framework admin must set the fields."
+            extra = defaults.get(key) or {}
+            for k, v in extra.items():
+                if k != "note" and k not in crit:
+                    crit[k] = v
+            if extra.get("note"):
+                why += f" Departmental parameter: {extra['note']}"
             d = Requirement(framework_id=fw.id, key=key, version=ver, status="draft", clause_ref=ch["clause"],
-                            title_en=_title(ch["new"]), title_fr=cur.title_fr if cur else "", min_level=lvl, genai_only=genai,
+                            title_en=t_en or _title(ch["new"]), title_fr=t_fr or (cur.title_fr if cur else ""),
+                            text=ch["new"], min_level=lvl, genai_only=genai,
                             criteria=crit, source_version_id=sv.id, change_kind=ch["change"],
-                            draft_confidence=ans.confidence,
-                            draft_rationale=f"{ans.value.get('obligation', '')} [model {ans.model}, prompt {ans.prompt_version}, "
-                                            f"privacy: {ans.privacy_summary}]")
+                            draft_confidence=conf, draft_rationale=why)
         db.add(d)
         db.flush()
         drafts.append(_draft_dict(d))
@@ -141,7 +197,7 @@ def _next_version(db: Session, key: str) -> int:
 
 def _draft_dict(d: Requirement) -> dict:
     return {"id": d.id, "key": d.key, "version": d.version, "change": d.change_kind, "clause": d.clause_ref,
-            "title": d.title_en, "min_level": d.min_level, "genai_only": d.genai_only, "criteria": d.criteria,
+            "title": d.title_en, "text": d.text, "min_level": d.min_level, "genai_only": d.genai_only, "criteria": d.criteria,
             "confidence": d.draft_confidence, "rationale": d.draft_rationale}
 
 
@@ -171,7 +227,8 @@ def approve(db: Session, user: CurrentUser, source_version_id: int, edits: dict[
             d.status, d.valid_from = "active", now
             _ensure_control(db, d)
         d.approved_by = user.display_name
-        changed_keys.append(d.key)
+        if d.change_kind != "moved":  # same text under a new number changes nothing for systems
+            changed_keys.append(d.key)
     for old in db.scalars(select(SourceVersion).where(SourceVersion.framework_id == sv.framework_id, SourceVersion.status == "approved")):
         old.status = "superseded"
     sv.status = "approved"
@@ -179,9 +236,21 @@ def approve(db: Session, user: CurrentUser, source_version_id: int, edits: dict[
                  f"source {sv.id} v{sv.version}", f"{len(changed_keys)} requirements: {', '.join(changed_keys)}")
     out = {"approved": changed_keys}
     if run_impact and changed_keys:
-        run = impact.analyze_requirements(db, user, changed_keys, before, trigger=f"Policy version {sv.version} approved")
-        out["impact_run_id"] = run.id
-        out["impact"] = run.report
+        # Policies are shared by all departments; each tenant gets its own impact run over its own systems.
+        trigger = f"Policy version {sv.version} approved"
+        out["impact_runs"] = {}
+        for t in db.scalars(select(Tenant).order_by(Tenant.id)):
+            if t.id == user.tenant_id:
+                ctx = user
+            else:
+                if not db.scalar(select(System.id).where(System.tenant_id == t.id).limit(1)):
+                    continue
+                ctx = CurrentUser(0, "platform", "Platform", "platform_admin", t.id, t.key)
+            run = impact.analyze_requirements(db, ctx, changed_keys, before, trigger=trigger)
+            out["impact_runs"][t.key] = run.id
+            if t.id == user.tenant_id:
+                out["impact_run_id"] = run.id
+                out["impact"] = run.report
     return out
 
 

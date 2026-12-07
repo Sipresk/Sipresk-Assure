@@ -103,7 +103,7 @@ DEFAULT_DETECTORS: list[Detector] = [
              normalize=_digits),
     Detector("PHONE", re.compile(r"(?<!\d)(?:\+?1[ .\-]?)?\(?\d{3}\)?[ .\-]?\d{3}[ .\-]?\d{4}(?!\d)"), 70,
              normalize=lambda v: _digits(v)[-10:]),
-    Detector("POSTAL_CODE", re.compile(r"\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ \-]?\d[ABCEGHJ-NPRSTV-Z]\d\b", re.I),
+    Detector("POSTAL_CODE", re.compile(r"\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ \-]?\d[ABCEGHJ-NPRSTV-Z]\d\b", re.IGNORECASE),
              65, normalize=lambda v: re.sub(r"[ \-]", "", v.upper())),
     Detector("IP", re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b"), 60),
     Detector("DOB", re.compile(
@@ -129,6 +129,7 @@ RESIDUAL = [
 ]
 
 _MARKING = re.compile(r"(?i)\b(TOP SECRET|SECRET|PROTECTED\s+[ABC])\b")
+_MENTION = re.compile(r"(?i)\b(classified|classification (?:of|level)|such as|levels? (?:of|like))\b")
 
 
 class PrivacyGuard:
@@ -152,7 +153,10 @@ class PrivacyGuard:
         return f"[{kind}_{digest}]"
 
     def classify(self, text: str) -> str:
-        found = [m.group(1).upper() for m in _MARKING.finditer(text)]
+        """Highest security marking in the text. A level named in prose about classification (for example
+        "data classified SECRET, TOP SECRET or PROTECTED C" in a policy) is a mention, not a marking."""
+        found = [m.group(1).upper() for m in _MARKING.finditer(text)
+                 if not _MENTION.search(text[max(0, m.start() - 40):m.start()])]
         found = [re.sub(r"\s+", " ", f) for f in found]
         return max(found, key=lambda f: LEVELS.get(f, 0)) if found else "UNCLASSIFIED"
 

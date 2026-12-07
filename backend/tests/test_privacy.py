@@ -66,3 +66,10 @@ def test_short_key_refused():
 def test_french_labels():
     r = guard().sanitize("Nom : Jean Roy, né le 3 mars 1975, numéro de dossier : AB-778812")
     assert "Jean Roy" not in r.text and "AB-778812" not in r.text and "1975" not in r.text
+
+
+def test_policy_mention_of_levels_is_not_a_marking():
+    g = guard()
+    txt = "Releasing source code unless the source code is processing data classified SECRET, TOP SECRET or PROTECTED C."
+    assert g.classify(txt) == "UNCLASSIFIED"
+    assert g.classify("PROTECTED B\nBriefing note") == "PROTECTED B"

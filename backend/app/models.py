@@ -69,6 +69,7 @@ class Requirement(Base):
     clause_ref: Mapped[str] = mapped_column(String(80), default="")
     title_en: Mapped[str] = mapped_column(String(300))
     title_fr: Mapped[str] = mapped_column(String(300), default="")
+    text: Mapped[str] = mapped_column(Text, default="")  # clause text of this version
     min_level: Mapped[int] = mapped_column(Integer, default=1)
     genai_only: Mapped[bool] = mapped_column(Boolean, default=False)
     criteria: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -118,6 +119,7 @@ class System(Base):
     fair_metric: Mapped[str] = mapped_column(String(80), default="disparate_impact_ratio")
     needs_reassessment: Mapped[bool] = mapped_column(Boolean, default=False)
     connector_key_hash: Mapped[str] = mapped_column(String(64), default="")
+    register: Mapped[dict] = mapped_column(JSON, default=dict)  # GC AI Register fields, when known
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -273,3 +275,19 @@ class Counter(Base):
     __tablename__ = "counters"
     name: Mapped[str] = mapped_column(String(20), primary_key=True)
     value: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class RegisterEntry(Base):
+    """One row of the public GC AI Register (Open Government Portal). Shared by all tenants; read-only."""
+    __tablename__ = "gc_register"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    register_id: Mapped[str] = mapped_column(String(60), unique=True)
+    organization: Mapped[str] = mapped_column(String(300), default="", index=True)
+    name_en: Mapped[str] = mapped_column(Text, default="")
+    status_en: Mapped[str] = mapped_column(String(60), default="")
+    personal_info: Mapped[str] = mapped_column(String(4), default="")
+    primary_users: Mapped[str] = mapped_column(String(80), default="")
+    screening: Mapped[str] = mapped_column(String(40), default="")
+    row: Mapped[dict] = mapped_column(JSON, default=dict)
+    source: Mapped[str] = mapped_column(String(200), default="")
+    linked_system: Mapped[str] = mapped_column(String(40), default="")
