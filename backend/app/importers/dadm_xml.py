@@ -14,7 +14,20 @@ from pathlib import Path
 from defusedxml import ElementTree as ET
 
 ROMAN = {1: "I", 2: "II", 3: "III", 4: "IV"}
-# Appendix C row -> words that identify the clause pointing to it
+# Appendix C row -> words that identify the clause pointing to it (English, then French)
+ROW_WORDS_FR = [
+    ("notice", ("avis",)),
+    ("explanation", ("explication",)),
+    ("peer review", ("expert qualifié", "experts qualifiés")),
+    ("gender", ("sexes plus",)),
+    ("training", ("formation",)),
+    ("contingency", ("urgence",)),
+    ("human", ("participation humaine", "intervention humaine")),
+    ("approval", ("approbation",)),
+]
+ROW_NAMES_FR = [("notice", "avis"), ("explanation", "explication"), ("peer review", "examen par les pairs"),
+                ("gender", "analyse comparative"), ("training", "formation"), ("contingency", "urgence"),
+                ("human", "humain"), ("approval", "approbation")]
 ROW_WORDS = [
     ("notice", ("providing notice",)),
     ("explanation", ("explanation",)),
@@ -32,9 +45,17 @@ def _text(el) -> str:
     return re.sub(r"\(\s+", "(", re.sub(r"\s+([.,;:)’])", r"\1", t)).replace("’ ", "’")
 
 
-def appendix_c_levels(root) -> dict[str, int]:
-    """Lowest level (1 to 4) with a requirement, per Appendix C row. Expands colspan cells."""
+def _lang(root) -> str:
+    return "fr" if (root.get("language") or "").lower().startswith("fr") else "en"
+
+
+def appendix_c_levels(root, rows: dict | None = None) -> dict[str, int]:
+    """Lowest level (1 to 4) with a requirement, per Appendix C row. Expands colspan cells.
+    If rows is given, it receives the four cell texts of each row."""
     out: dict[str, int] = {}
+    fr = _lang(root) == "fr"
+    none = ("aucun", "aucune", "") if fr else ("none", "")
+    final = "décision finale" if fr else "final decision must be made by a human"
     app = next((a for a in root.iter("appendix") if a.get("anchor") == "C"), None)
     if app is None:
         return out
@@ -48,23 +69,34 @@ def appendix_c_levels(root) -> dict[str, int]:
         for td in tds:
             cells += [_text(td)] * int(td.get("colspan", "1"))
         cells = cells[:4]
-        row = next((r for r, _ in ROW_WORDS if name.startswith(r) or (r == "human" and "human" in name)), None)
+        if fr:
+            row = next((r for r, w in ROW_NAMES_FR if w in name), None)
+        else:
+            row = next((r for r, _ in ROW_WORDS if name.startswith(r) or (r == "human" and "human" in name)), None)
         if not row:
             continue
         if row == "human":  # level I and II text allow full automation; the obligation starts where a human must decide
-            lvl = next((i + 1 for i, c in enumerate(cells) if "final decision must be made by a human" in c.lower()), 1)
+            lvl = next((i + 1 for i, c in enumerate(cells) if final in c.lower()), 1)
         else:
             lvl = next((i + 1 for i, c in enumerate(cells)
-                        if c.lower().strip(" .") not in ("none", "") and not c.lower().startswith("none")), 4)
+                        if c.lower().strip(" .") not in none and not c.lower().startswith(none[0])), 4)
         out[row] = lvl
+        if rows is not None:
+            rows[row] = cells
     return out
 
 
-def _row_for(text: str) -> str | None:
+def _row_for(text: str, lang: str = "en") -> str | None:
     t = text.lower()
-    if "appendix c" not in t or "applying the relevant requirements" in t:
-        return None
-    for row, words in ROW_WORDS:
+    if lang == "fr":
+        if "annexe c" not in t or "appliquer les exigences" in t:
+            return None
+        table = ROW_WORDS_FR
+    else:
+        if "appendix c" not in t or "applying the relevant requirements" in t:
+            return None
+        table = ROW_WORDS
+    for row, words in table:
         if any(w in t for w in words):
             return row
     return None
@@ -97,24 +129,38 @@ def clauses(root) -> list[tuple[str, str, str]]:
     return out
 
 
-def to_intake_text(xml: str | bytes) -> tuple[str, dict]:
+def to_intake_text(xml: str | bytes, appendix: str = "level") -> tuple[str, dict]:
+    """appendix="level": add the lowest level found by the parser. appendix="table": add the Appendix C
+    row itself, so a model has to work out the level (used to test the model, not the parser)."""
     root = ET.fromstring(xml)
-    levels = appendix_c_levels(root)
+    if root.tag != "doc" or not any(c.get("anchor") == "6" for c in root.iter("chapter")):
+        raise ValueError("Not a TBS policy XML with a section 6 (expected <doc> with <chapter anchor=\"6\">).")
+    lang = _lang(root)
+    cells: dict[str, list[str]] = {}
+    levels = appendix_c_levels(root, cells)
     meta = {"title": root.get("title", ""), "document_id": root.get("documentID"), "version_id": root.get("versionID"),
-            "appendix_c_levels": levels}
-    lines = [f"# {meta['title']} (official text, TBS document {meta['document_id']}, version {meta['version_id']})",
+            "language": lang, "appendix_c_levels": levels}
+    lines = [f"# {meta['title']} (official text, TBS document {meta['document_id']}, version {meta['version_id']}, {lang})",
              "# Section 6 only. Appendix C levels are added as a sentence where a clause points to Appendix C."]
     for anchor, heading, text in clauses(root):
-        row = _row_for(text)
+        row = _row_for(text, lang)
         extra = ""
-        if row and row in levels:
+        if row and row in levels and appendix == "table":
+            lab = "Niveau" if lang == "fr" else "Level"
+            extra = (" Annexe C" if lang == "fr" else " Appendix C") + f" ({row}): " + " | ".join(
+                f"{lab} {ROMAN[i + 1]}: {c[:300]}" for i, c in enumerate(cells[row]))
+        elif row and row in levels:
             lvl = levels[row]
-            extra = (" Appendix C: this applies at all impact levels." if lvl == 1
-                     else f" Appendix C: this applies from impact level {ROMAN[lvl]} and up.")
+            if lang == "fr":
+                extra = (" Annexe C : s'applique à tous les niveaux d'incidence." if lvl == 1
+                         else f" Annexe C : s'applique à partir du niveau d'incidence {ROMAN[lvl]}.")
+            else:
+                extra = (" Appendix C: this applies at all impact levels." if lvl == 1
+                         else f" Appendix C: this applies from impact level {ROMAN[lvl]} and up.")
         head = heading.rstrip(".")
         lines.append(f"{anchor}. {head[:1].upper() + head[1:]}. {text}{extra}")
     return "\n".join(lines) + "\n", meta
 
 
-def load(path: str | Path) -> tuple[str, dict]:
-    return to_intake_text(Path(path).read_bytes())
+def load(path: str | Path, appendix: str = "level") -> tuple[str, dict]:
+    return to_intake_text(Path(path).read_bytes(), appendix)

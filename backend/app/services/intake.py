@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Control, Framework, Requirement, SourceVersion, System, Tenant
+from ..llm import LLMUnavailable
 from ..privacy import PrivacyBlocked
 from ..security import CurrentUser
 from . import audit, impact
@@ -94,6 +95,13 @@ def diff_by_key(old: dict[str, str], old_keys: dict[str, str], new: dict[str, st
     return out
 
 
+def _appendix_level(text: str) -> int | None:
+    m = re.search(r"(?:impact level|niveau d'incidence) (IV|III|II|I)\b", text)
+    if m:
+        return {"I": 1, "II": 2, "III": 3, "IV": 4}[m.group(1)]
+    return 1 if re.search(r"(all impact levels|tous les niveaux d'incidence)", text) else None
+
+
 def _title(text: str) -> str:
     head, _, rest = text.partition(".")
     return (rest.strip().split(". ")[0] if rest else head).rstrip(".")[:280]
@@ -111,7 +119,8 @@ def _fields_from_extraction(v: dict) -> tuple[int, bool, dict]:
 
 def receive(db: Session, user: CurrentUser, framework_code: str, version: str, text: str,
             clause_keys: dict[str, str] | None = None, auto_approve: bool = False,
-            titles: dict[str, list[str]] | None = None, defaults: dict[str, dict] | None = None) -> dict:
+            titles: dict[str, list[str]] | None = None, defaults: dict[str, dict] | None = None,
+            text_fr: str | None = None) -> dict:
     fw = db.scalar(select(Framework).where(Framework.code == framework_code))
     if not fw:
         raise ValueError(f"Unknown framework {framework_code}")
@@ -133,6 +142,10 @@ def receive(db: Session, user: CurrentUser, framework_code: str, version: str, t
         changes = diff_clauses(old, new)
     gw = gateway_for(user.tenant_key)
     clause_keys, titles, defaults = clause_keys or {}, titles or {}, defaults or {}
+    fr = parse_clauses(text_fr) if text_fr else {}
+    if fr and set(fr) != set(new):
+        raise ValueError(f"The French text has different clauses: only in English {sorted(set(new) - set(fr))}, "
+                         f"only in French {sorted(set(fr) - set(new))}.")
     drafts = []
     for ch in changes:
         key = ch.get("key") or clause_keys.get(ch["clause"]) or _key_for_clause(db, fw, ch["clause"]) or f"R-{fw.code}-{ch['clause']}"
@@ -161,15 +174,23 @@ def receive(db: Session, user: CurrentUser, framework_code: str, version: str, t
             except PrivacyBlocked as e:
                 lvl, genai, crit, conf = (cur.min_level if cur else 1), False, {}, 0.0
                 why = f"Not sent to the model: {e} A framework admin must set the fields."
+            except LLMUnavailable as e:
+                lvl, genai, crit, conf = (cur.min_level if cur else 1), False, {}, 0.0
+                why = f"The model gave no usable answer ({e}). A framework admin must set the fields."
             extra = defaults.get(key) or {}
             for k, v in extra.items():
                 if k != "note" and k not in crit:
                     crit[k] = v
             if extra.get("note"):
                 why += f" Departmental parameter: {extra['note']}"
+            fr_text = fr.get(ch["clause"], "")
+            lv_en, lv_fr = _appendix_level(ch["new"]), _appendix_level(fr_text)
+            if fr_text and lv_en != lv_fr:
+                conf = min(conf, 0.5)
+                why += f" WARNING: the English and French texts give different Appendix C levels ({lv_en} and {lv_fr})."
             d = Requirement(framework_id=fw.id, key=key, version=ver, status="draft", clause_ref=ch["clause"],
                             title_en=t_en or _title(ch["new"]), title_fr=t_fr or (cur.title_fr if cur else ""),
-                            text=ch["new"], min_level=lvl, genai_only=genai,
+                            text=ch["new"], text_fr=fr_text, min_level=lvl, genai_only=genai,
                             criteria=crit, source_version_id=sv.id, change_kind=ch["change"],
                             draft_confidence=conf, draft_rationale=why)
         db.add(d)
@@ -197,7 +218,7 @@ def _next_version(db: Session, key: str) -> int:
 
 def _draft_dict(d: Requirement) -> dict:
     return {"id": d.id, "key": d.key, "version": d.version, "change": d.change_kind, "clause": d.clause_ref,
-            "title": d.title_en, "text": d.text, "min_level": d.min_level, "genai_only": d.genai_only, "criteria": d.criteria,
+            "title": d.title_en, "text": d.text, "text_fr": d.text_fr, "min_level": d.min_level, "genai_only": d.genai_only, "criteria": d.criteria,
             "confidence": d.draft_confidence, "rationale": d.draft_rationale}
 
 

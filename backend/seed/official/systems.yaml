@@ -1,14 +1,12 @@
-# Real systems built from published AIA results (Open Government Portal). Facts come from the files
-# named here; nothing is invented. The AIA export does not hold the impact level, so the level and
-# scores are copied from the results PDF (section 1). Evidence items quote or closely paraphrase the
-# published documents and point to the exact question or page.
+# Two real systems for which we hold the full AIA export (with free-text answers) and, for CBSA,
+# the peer review. The other published AIAs come from seed/official/aia-corpus. Evidence items here
+# quote or closely paraphrase the published documents and point to the exact question or page.
 systems:
   - key: SYS-IRCC-WP
     tenant: goc
+    dataset_id: 04556b29-284a-4d2b-8076-928476d64553
     aia_file: aia/ircc-work-permit-triage-2023.json
-    impact_level: 2          # results PDF (FR), section 1: niveau d'incidence 2, cote actuelle 52, atténuation 35
-    raw_impact_score: 52
-    mitigation_score: 35
+    # Level is recomputed from the export (52 raw, 35 mitigation, level 2) and matches the results PDF.
     register_id: 2526-IRCC-014
     department: Immigration, Refugees and Citizenship Canada
     name: Automated triage and positive eligibility of in-Canada work permit applications
@@ -40,11 +38,10 @@ systems:
 
   - key: SYS-CBSA-CRES
     tenant: goc
+    dataset_id: eaeb269c-6ac5-4429-a5aa-1fcc07c77933
     aia_file: aia/cbsa-cres-reportin-en.json
     aia_file_fr: aia/cbsa-cres-reportin-fr.json
-    impact_level: 2          # results PDF (EN), section 1: impact level 2, current score 63, mitigation 31
-    raw_impact_score: 63
-    mitigation_score: 31
+    # Level is recomputed from the export (63 raw, 31 mitigation, level 2) and matches the results PDF.
     register_id: 2526-CBSA-ASFC-003
     department: Canada Border Services Agency
     name: Client Reporting and Engagement System (CRES) / ReportIn

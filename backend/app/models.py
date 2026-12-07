@@ -70,6 +70,7 @@ class Requirement(Base):
     title_en: Mapped[str] = mapped_column(String(300))
     title_fr: Mapped[str] = mapped_column(String(300), default="")
     text: Mapped[str] = mapped_column(Text, default="")  # clause text of this version
+    text_fr: Mapped[str] = mapped_column(Text, default="")  # French clause text, when the French source is loaded
     min_level: Mapped[int] = mapped_column(Integer, default=1)
     genai_only: Mapped[bool] = mapped_column(Boolean, default=False)
     criteria: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -120,6 +121,7 @@ class System(Base):
     needs_reassessment: Mapped[bool] = mapped_column(Boolean, default=False)
     connector_key_hash: Mapped[str] = mapped_column(String(64), default="")
     register: Mapped[dict] = mapped_column(JSON, default=dict)  # GC AI Register fields, when known
+    aia: Mapped[dict] = mapped_column(JSON, default=dict)  # AIA source, published and recomputed scores
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -291,3 +293,19 @@ class RegisterEntry(Base):
     row: Mapped[dict] = mapped_column(JSON, default=dict)
     source: Mapped[str] = mapped_column(String(200), default="")
     linked_system: Mapped[str] = mapped_column(String(40), default="")
+
+
+class OperatingParameter(Base):
+    """A value a department sets because the policy leaves it open (for example a fairness threshold).
+    Versioned like requirements: a change retires the old row. Each row cites where the value comes from."""
+    __tablename__ = "operating_parameters"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    key: Mapped[str] = mapped_column(String(80))
+    system_key: Mapped[str] = mapped_column(String(40), default="")  # empty = whole department
+    value: Mapped[float] = mapped_column(Float)
+    source: Mapped[str] = mapped_column(Text, default="")
+    set_by: Mapped[str] = mapped_column(String(120), default="")
+    status: Mapped[str] = mapped_column(String(20), default="active")  # active, retired
+    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

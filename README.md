@@ -12,9 +12,10 @@ Built for the Shared Services Canada (SSC) AI governance challenge.
 > (for example vLLM on your own GPUs) for the real evaluation.
 >
 > **Real data:** the DADM requirements come from the official TBS text (2019 original and the June
-> 2025 amendment), two real systems are loaded from published AIAs (IRCC, CBSA), and the full GC AI
-> Register (412 systems) is searchable. Systems SYS-A to SYS-X are still fake demo systems. See
-> `docs/real-data.md` and `backend/seed/official/SOURCES.md`.
+> 2025 amendment), all 39 published AIAs (11 departments) are loaded as real systems with their
+> impact level recomputed by the AIA tool's own rules, and the full GC AI Register (412 systems) is
+> searchable. SYS-A, SYS-B and SYS-C are the challenge's test systems (running software, synthetic
+> data). See `docs/real-data.md` and `backend/seed/official/SOURCES.md`.
 
 ## What is in the repo
 
@@ -55,8 +56,8 @@ cd test-systems && python run_pilot.py --weeks 7 8 9 10
 ```
 
 In development, pick a demo user at the top of the web app: `owner`, `reviewer`, `admin`,
-`approver`, `auditor`, `platform`, or `owner2` (a second tenant, to show isolation). The
-`goc-reviewer`, `goc-auditor` and `goc-admin` users see the real IRCC and CBSA systems.
+`approver`, `auditor` or `platform`. The `goc-reviewer`, `goc-auditor` and `goc-admin` users are
+in a second tenant that holds the 39 real systems (this also shows tenant isolation).
 
 `python -m app.seed --reset` starts from the official 2019 DADM text so the 2025 amendment can be
 replayed. Add `--policy 2025` to start from the text in force today.
@@ -65,17 +66,20 @@ replayed. Add `--policy 2025` to start from the text in force today.
 
 ```bash
 cd backend
-pytest -q                    # 28 tests: privacy, intake, real data, flows, RBAC, tenants, audit, tickets
+pytest -q                    # 35 tests: privacy, intake, real data, LLM remote path, flows, RBAC, tenants, audit, tickets
 python -m eval.run_eval      # TRL 5 measures against eval/gold.yaml -> eval/report.md
 ```
 
 ### Use a real LLM
 
 ```bash
-# serve an open-weight model in Canada, for example:
-vllm serve meta-llama/Llama-3.1-8B-Instruct --port 8001
-export AIGOV_LLM_MODE=remote AIGOV_LLM_BASE_URL=http://localhost:8001/v1
-python -m eval.run_eval
+# on a GPU machine in Canada, from the repo root (starts vLLM, runs the evaluation twice)
+MODEL=meta-llama/Llama-3.1-8B-Instruct TP=1 scripts/real-llm-eval.sh
+# reports: backend/eval/report-<model>-level.md and report-<model>-table.md
+
+# dry run of the same remote path without a GPU
+cd backend && python -m eval.fake_llm_server --port 8009 &
+AIGOV_LLM_MODE=remote AIGOV_LLM_BASE_URL=http://localhost:8009/v1 AIGOV_LLM_MODEL=fake python -m eval.run_eval
 ```
 
 Every prompt passes through the privacy guard first. See `docs/privacy-guard.md`.
@@ -95,9 +99,12 @@ Every prompt passes through the privacy guard first. See `docs/privacy-guard.md`
 4. **Review.** As `reviewer`, work the review queue. Low-confidence findings (for example SYS-B
    training evidence that contained personal data) wait for a person.
 5. **Audit.** As `auditor`, trace any finding back to its policy clause and verify the hash chain.
-6. **Real systems.** As `goc-auditor`, open SYS-CBSA-CRES. Its findings come from the published AIA
+6. **Fairness threshold.** As `approver`, open *Risk monitoring*. The threshold is a department
+   parameter with its source; change it and the fairness controls are reassessed.
+7. **Real systems.** As `goc-auditor`, open SYS-CBSA-CRES. Its findings come from the published AIA
    answers and peer review, and each trace points to the exact question. Open *GC AI Register
-   (real data)* to search all 412 registered systems.
+   (real data)* to search all 412 registered systems. Open the system registry to see all 39
+   published AIAs.
 
 ## Licence
 

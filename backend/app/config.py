@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     llm_model: str = "meta-llama/Llama-3.1-8B-Instruct"
     llm_timeout_s: float = 60.0
     llm_samples: int = 3  # runs per question; agreement across runs gives the confidence
+    llm_temperature: float = 0.7  # for samples after the first (the first is always 0)
+    llm_retries: int = 2  # extra tries per sample on a network error or unreadable JSON
+    # How DADM Appendix C reaches the model: "level" states the lowest level read by the parser;
+    # "table" gives the model the Appendix C row so it must work out the level itself.
+    dadm_appendix: str = "level"
 
     # Privacy guard. The key turns sensitive values into stable tokens. Set it from a secret store.
     privacy_hmac_key: str = "change-me-in-every-deployment"

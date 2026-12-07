@@ -16,7 +16,7 @@ requirements:
     R-SOURCE-ACCESS: {min_level: 1}
     R-DOCUMENT: {min_level: 1}
     R-BIAS: {min_level: 1}
-    R-MONITOR: {min_level: 1, threshold: 0.80}
+    R-MONITOR: {min_level: 1}
     R-QUALITY: {min_level: 1}
     R-PEER: {min_level: 2}
     R-TRAIN: {min_level: 2}         # training "None" at level I
@@ -39,7 +39,7 @@ requirements:
     R-PROPRIETARY: {min_level: 1}
     R-DOCUMENT: {min_level: 1}
     R-BIAS: {min_level: 1}
-    R-MONITOR: {min_level: 1, threshold: 0.80}
+    R-MONITOR: {min_level: 1}
     R-HUMAN-RIGHTS: {min_level: 1}
     R-FEEDBACK: {min_level: 1}
     R-QUALITY: {min_level: 1}

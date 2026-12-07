@@ -16,6 +16,7 @@ dadm_official:
   - version: "2019"
     label: Original text (2019), archived April 24, 2023
     file: official/dadm-2019-archived-2023-04-24-en.xml
+    file_fr: official/dadm-2019-archived-2023-04-24-fr.xml   # loaded when present
     clause_keys:
       "6.1.1": R-AIA
       "6.1.2": R-AIA-APPLY
@@ -44,6 +45,7 @@ dadm_official:
   - version: "2025"
     label: Amended text in force June 24, 2025
     file: official/dadm-2025-06-24-en.xml
+    file_fr: official/dadm-2025-06-24-fr.xml                 # loaded when present
     clause_keys:
       "6.1.1": R-AIA
       "6.1.2": R-AIA-APPLY
@@ -107,10 +109,9 @@ requirement_titles:
   R-REPORT: [Publish effectiveness and efficiency results, Publier les résultats d'efficacité et d'efficience]
   R-REPORT-FAIR: [Publish how use is fair and respects human rights, Publier comment l'utilisation est équitable et respecte les droits]
 
-# Departmental operating parameters. These are not in the DADM; a department sets them. They are
-# added to the drafted requirement and shown as such.
-requirement_defaults:
-  R-MONITOR: {threshold: 0.80, note: "SSC operating threshold for fairness ratios (not in the DADM)."}
+# Values the DADM leaves open (such as a fairness threshold) are not requirement criteria: each
+# department sets them as operating parameters (see demo.yaml and the /parameters API).
+requirement_defaults: {}
 
 fixed_requirements:  # frameworks without a source text in the pilot
   - {key: R-INV, fw: PSD, clause_ref: "Inventory", title_en: Record the system in the departmental inventory, title_fr: Inscrire le système dans l'inventaire du ministère, min_level: 1}

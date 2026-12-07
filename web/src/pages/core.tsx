@@ -128,20 +128,20 @@ export function SystemDetail({ id }: { id: string }) {
   );
 }
 
-export function Chart({ s, thr }: { s: any[]; thr: number }) {
+export function Chart({ s, thr }: { s: any[]; thr: number | null }) {
   if (!s.length) return <div className="card muted">No metric data yet.</div>;
   const W = 520, H = 170, p = { l: 34, r: 10, t: 10, b: 24 }, lo = 0.5, hi = 1.0;
   const x = (i: number) => p.l + (i * (W - p.l - p.r)) / Math.max(1, s.length - 1);
   const y = (v: number) => p.t + ((hi - Math.max(lo, v)) / (hi - lo)) * (H - p.t - p.b);
   const last = s[s.length - 1];
   return (
-    <div className="card"><b>{last.name}</b> <span className="muted">threshold {thr.toFixed(2)} · now {last.value.toFixed(2)}</span> {last.value < thr ? <Pill s="notmet" /> : <Pill s="met" />}
+    <div className="card"><b>{last.name}</b> <span className="muted">threshold {thr == null ? "not set" : thr.toFixed(2)} · now {last.value.toFixed(2)}</span> {thr == null ? <Pill s="unable" /> : last.value < thr ? <Pill s="notmet" /> : <Pill s="met" />}
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`${last.name} over time`}>
         {[0.5, 0.6, 0.7, 0.8, 0.9, 1.0].map((v) => <g key={v}><line x1={p.l} x2={W - p.r} y1={y(v)} y2={y(v)} style={{ stroke: "var(--line)" }} /><text x={2} y={y(v) + 4}>{v.toFixed(1)}</text></g>)}
         {s.map((m, i) => <text key={i} x={x(i) - 10} y={H - 6}>{m.period}</text>)}
-        <line x1={p.l} x2={W - p.r} y1={y(thr)} y2={y(thr)} style={{ stroke: "var(--bad)" }} strokeDasharray="4 3" />
+        {thr != null && <line x1={p.l} x2={W - p.r} y1={y(thr)} y2={y(thr)} style={{ stroke: "var(--bad)" }} strokeDasharray="4 3" />}
         <polyline points={s.map((m, i) => `${x(i)},${y(m.value)}`).join(" ")} style={{ fill: "none", stroke: "var(--accent)" }} strokeWidth={2} />
-        {s.map((m, i) => <circle key={i} cx={x(i)} cy={y(m.value)} r={i === s.length - 1 ? 4.5 : 2.5} style={{ fill: m.value < thr ? "var(--bad)" : "var(--accent)" }} />)}
+        {s.map((m, i) => <circle key={i} cx={x(i)} cy={y(m.value)} r={i === s.length - 1 ? 4.5 : 2.5} style={{ fill: thr != null && m.value < thr ? "var(--bad)" : "var(--accent)" }} />)}
       </svg>
     </div>
   );

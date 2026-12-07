@@ -8,11 +8,16 @@ from ..models import Control, MetricPoint, System
 from . import audit, engine, tickets
 
 
-def threshold_for(db: Session, sys: System, kind: str) -> float:
+def threshold_for(db: Session, sys: System, kind: str) -> float | None:
+    """Same order as the engine: policy text, then the department parameter. None when nobody set one."""
     if kind == "perf":
         return sys.perf_threshold
-    req = engine.active_requirement(db, "R-BIAS")
-    return float(req.criteria.get("threshold", 0.8)) if req else 0.8
+    req = engine.active_requirement(db, "R-MONITOR")
+    if req and req.criteria.get("threshold") is not None:
+        return float(req.criteria["threshold"])
+    from . import params
+    p = params.get(db, sys.tenant_id, "fairness.min_ratio", sys.key)
+    return p.value if p else None
 
 
 def ingest(db: Session, sys: System, kind: str, name: str, period: str, value: float, model_version: str = "") -> dict:
@@ -22,10 +27,10 @@ def ingest(db: Session, sys: System, kind: str, name: str, period: str, value: f
     db.add(MetricPoint(system_id=sys.id, kind=kind, name=name, period=period, value=float(value), model_version=model_version))
     db.flush()
     thr = threshold_for(db, sys, kind)
-    breach = value < thr
+    breach = thr is not None and value < thr
     newly = breach and not (prev and prev.value < thr)
     audit.append(db, sys.tenant_id, f"Connector {sys.key}", "System process", "Metric received", sys.key,
-                 f"{name} {period} = {value:.3f} (threshold {thr:.2f}){' BREACH' if breach else ''}")
+                 f"{name} {period} = {value:.3f} (threshold {'not set' if thr is None else f'{thr:.2f}'}){' BREACH' if breach else ''}")
     if newly:
         tickets.alert(db, sys.tenant_id, "High", f"{sys.key} {sys.name}: {name} {value:.2f} is below {thr:.2f} in {period}.",
                       f"{sys.key} {sys.name} : {name} {value:.2f} est sous {thr:.2f} pour {period}.")

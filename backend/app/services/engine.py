@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..llm import LLMGateway
+from ..llm import LLMGateway, LLMUnavailable
 from ..models import Control, Evidence, Finding, FindingHistory, MetricPoint, Requirement, System, Tenant
 from ..privacy import PrivacyBlocked, PrivacyGuard
 from . import audit, tickets
@@ -69,11 +69,24 @@ def evaluate(db: Session, sys: System, ctl: Control, req: Requirement, gw: LLMGa
                  f"Aucun résultat final publié pour {sys.aia_id or 'ce système'}.")
     if ctl.type == "metric":
         kind = ctl.metric
+        if kind == "perf":
+            thr, src = sys.perf_threshold, "system owner's declared target (registry)"
+        elif req.criteria.get("threshold") is not None:
+            thr, src = float(req.criteria["threshold"]), f"{req.key} v{req.version} (policy text)"
+        else:
+            from . import params
+            p = params.get(db, sys.tenant_id, "fairness.min_ratio", sys.key)
+            if not p:
+                return r("unable", 0.90, "No fairness threshold is set for this department. The DADM sets no number; "
+                         "an approver must set one (parameter fairness.min_ratio).",
+                         "Aucun seuil d'équité n'est fixé pour ce ministère. La DPDA ne fixe aucun chiffre; "
+                         "un approbateur doit en fixer un (paramètre fairness.min_ratio).")
+            thr, src = p.value, f"department parameter fairness.min_ratio v{p.id}: {p.source}"
         m = latest_metric(db, sys, kind)
         if not m:
             return r("unable", 0.90, "No metric data has been received yet.", "Aucune donnée de mesure n'a encore été reçue.")
-        thr = sys.perf_threshold if kind == "perf" else float(req.criteria.get("threshold", 0.8))
-        snap = {"name": m.name, "value": m.value, "threshold": thr, "period": m.period, "model_version": m.model_version}
+        snap = {"name": m.name, "value": m.value, "threshold": thr, "threshold_source": src, "period": m.period,
+                "model_version": m.model_version}
         if m.value >= thr:
             return r("met", 0.94, f"{m.name} for {m.period} is {m.value:.2f}, at or above the threshold of {thr:.2f}.",
                      f"{m.name} pour {m.period} est de {m.value:.2f}, égal ou supérieur au seuil de {thr:.2f}.", metric=snap)
@@ -104,6 +117,9 @@ def evaluate(db: Session, sys: System, ctl: Control, req: Requirement, gw: LLMGa
             en = reason + (f" Missing: {', '.join(miss)}." if miss else "")
             result = r(v, conf, en, "", evidence_keys=keys, model=ans.model, prompt=ans.prompt_version,
                        privacy=ans.privacy_summary)
+        except LLMUnavailable as e:
+            return r("unable", 0.0, f"The model could not judge the evidence ({e}). A person must review it.",
+                     f"Le modèle n'a pas pu évaluer la preuve ({e}). Une personne doit l'examiner.", evidence_keys=keys)
         except PrivacyBlocked as e:
             return r("unable", 0.0, f"Evidence was not sent to the model: {e} A person must review it.",
                      f"La preuve n'a pas été envoyée au modèle : {e} Une personne doit l'examiner.", evidence_keys=keys)

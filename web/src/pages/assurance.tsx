@@ -38,6 +38,7 @@ export function Trace({ id }: { id?: string }) {
         <div className="chain">
           <div><b>Policy source</b>{d.policy_source.framework_name} · clause {d.policy_source.clause} · source version {d.policy_source.source_version_id ?? "n/a"}</div>
           <div><b>Requirement</b><span className="mono">{d.requirement.key} v{d.requirement.version}</span> {d.requirement.title} · level {d.requirement.min_level}+ · <span className="mono">{JSON.stringify(d.requirement.criteria)}</span> · approved by {d.requirement.approved_by}</div>
+          {d.requirement.text && <div><b>Clause text</b><span>{lang === "fr" && d.requirement.text_fr ? d.requirement.text_fr : d.requirement.text}{lang === "fr" && !d.requirement.text_fr ? " (texte français non chargé)" : ""}</span></div>}
           <div><b>Why it applies</b>{d.applicability.system} · {d.applicability.aia_id} · impact level {d.applicability.impact_level} · applies: {String(d.applicability.applies)}</div>
           <div><b>Control</b><span className="mono">{d.control.key}</span> {d.control.title} · {d.control.type}{d.control.rubric && <div className="note">Rubric: {d.control.rubric}</div>}</div>
           <div><b>Evidence considered</b>{d.evidence.length ? d.evidence.map((e: any) => <div key={e.key}><span className="mono">{e.key}</span> {e.title} · {e.languages.join(", ").toUpperCase()} · {e.provided_by} ({e.role}) · <span className="mono">{e.sha256.slice(0, 16)}</span></div>)

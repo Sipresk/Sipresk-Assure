@@ -29,6 +29,7 @@ PERMISSIONS = {
     "finding.review": {"reviewer"},
     "exception.grant": {"reviewer", "approver"},
     "framework.manage": {"admin"},
+    "parameter.set": {"approver"},
     "reassess.run": {"admin", "reviewer"},
     "ticket.resolve": {"owner"},
     "audit.read": {"auditor", "reviewer", "admin", "platform_admin"},

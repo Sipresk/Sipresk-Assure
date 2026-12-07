@@ -7,6 +7,7 @@ import secrets
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..importers import aia as aia_import
 from ..models import System
 from ..security import CurrentUser
 from . import audit, engine, tickets
@@ -18,15 +19,16 @@ def parse_aia(aia: dict) -> tuple[str, int]:
     """Read the AIA id and impact level from an AIA results export.
 
     Accepts the official AIA tool export (github.com/canada-ca/aia-eia-js, "version" + "data"). That export
-    has no impact level, so the caller adds "impact_level" from the results PDF. Simple JSON with a level
-    key (number or roman numeral) is also accepted. Anything else fails loudly.
+    has no impact level, so it is recomputed with the tool's own scoring rules, unless the caller gives
+    "impact_level" (for example from the results PDF). Simple JSON with a level key (number or roman
+    numeral) is also accepted. Anything else fails loudly.
     """
     if isinstance(aia.get("data"), dict) and "version" in aia:  # official AIA tool export
         pid = str(aia["data"].get("projectDetailsID", "")).strip()
-        if not any(k in aia for k in AIA_LEVEL_KEYS):
-            raise ValueError("The AIA tool export does not store the impact level. Add \"impact_level\" (1 to 4) "
-                             "from section 1 of the AIA results PDF.")
+        computed = aia_import.score(aia["data"], str(aia["version"]))
         aia = {**aia, "aia_id": aia.get("aia_id") or ("" if pid in ("N/A", "S.O.") else pid)}
+        if not any(k in aia for k in AIA_LEVEL_KEYS):  # the export has no level: compute it as the AIA tool does
+            aia["impact_level"] = computed["level"]
     level = next((aia[k] for k in AIA_LEVEL_KEYS if k in aia), None)
     if level is None and isinstance(aia.get("results"), dict):
         level = next((aia["results"][k] for k in AIA_LEVEL_KEYS if k in aia["results"]), None)

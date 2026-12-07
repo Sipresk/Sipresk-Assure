@@ -17,21 +17,54 @@ import httpx
 from ..config import get_settings
 from ..privacy import PrivacyGuard
 
-PROMPT_VERSIONS = {"extract_requirement": "extract-v3", "judge_evidence": "judge-v4"}
+PROMPT_VERSIONS = {"extract_requirement": "extract-v4", "judge_evidence": "judge-v5"}
 
 EXTRACT_SYSTEM = (
     "You turn one clause of a Government of Canada policy into a structured requirement. "
-    "Answer with JSON only, using keys: obligation (one plain sentence), min_level (1-4, the lowest "
-    "AIA impact level where the clause applies), genai_only (true/false), languages (list of 'en'/'fr' "
-    "if the clause requires specific languages, else []), threshold (number or null), evidence_type "
-    "(document, metric or none). Cite nothing outside the clause."
+    "Answer with JSON only, using keys: obligation (one plain sentence), min_level (integer 1-4: the lowest "
+    "AIA impact level where the clause applies; if the clause or its Appendix C text sets no level, use 1; "
+    "if Appendix C says 'None' for a level, the clause does not apply at that level), genai_only (true only if "
+    "the clause is limited to generative AI), languages (list of 'en'/'fr' only if the clause requires "
+    "specific languages, else []), threshold (a number only if the clause states one, else null), "
+    "evidence_type (document, metric or none). Use only the clause text."
 )
 JUDGE_SYSTEM = (
     "You check whether evidence shows that a control is in place. Use only the evidence text. "
-    "Answer with JSON only, using keys: verdict (met, partial, notmet, unable), reason (one sentence), "
-    "missing (list of what is missing). Personal data has been replaced by tokens like [PERSON_ab12]; "
-    "keep tokens exactly as they are."
+    "Read every point in the rubric. A point is shown only if the evidence states it as done; a sentence "
+    "saying it is not done, not recorded or missing does not show it. "
+    "Answer with JSON only, using keys: verdict ('met' if every point is shown, 'partial' if some are, "
+    "'notmet' if the evidence says the control is not in place, 'unable' if the evidence does not address it), "
+    "reason (one sentence), missing (list of points not shown). Personal data has been replaced by tokens "
+    "like [PERSON_ab12]; keep tokens exactly as they are."
 )
+VERDICTS = {"met": "met", "partial": "partial", "partially met": "partial", "notmet": "notmet", "not met": "notmet",
+            "not_met": "notmet", "unable": "unable", "unable to determine": "unable"}
+
+
+class LLMUnavailable(Exception):
+    """The model endpoint did not give a usable answer."""
+
+
+def normalize(task: str, v: dict) -> dict:
+    """Make model output comparable across samples (case, types, synonyms)."""
+    v = dict(v or {})
+    if task == "judge_evidence":
+        v["verdict"] = VERDICTS.get(str(v.get("verdict", "")).strip().lower(), "unable")
+        v["missing"] = [str(x) for x in (v.get("missing") or [])] if isinstance(v.get("missing"), list) else []
+    else:
+        try:
+            v["min_level"] = max(1, min(4, int(str(v.get("min_level", 1)).strip().upper().replace("LEVEL", "").strip()
+                                               .replace("IV", "4").replace("III", "3").replace("II", "2").replace("I", "1"))))
+        except ValueError:
+            v["min_level"] = 1
+        langs = v.get("languages") or []
+        v["languages"] = sorted({str(x).lower()[:2] for x in langs if str(x).lower()[:2] in ("en", "fr")}) if isinstance(langs, list) else []
+        v["genai_only"] = v.get("genai_only") in (True, "true", "True", 1)
+        try:
+            v["threshold"] = float(v["threshold"]) if v.get("threshold") not in (None, "", "null") else None
+        except (TypeError, ValueError):
+            v["threshold"] = None
+    return v
 
 
 @dataclass
@@ -45,9 +78,10 @@ class LLMAnswer:
 
 
 class LLMGateway:
-    def __init__(self, guard: PrivacyGuard, settings=None):
+    def __init__(self, guard: PrivacyGuard, settings=None, client: httpx.Client | None = None):
         self.s = settings or get_settings()
         self.guard = guard
+        self.client = client  # tests pass an httpx.Client with a mock transport
 
     # ---- public tasks -------------------------------------------------
     def extract_requirement(self, clause_text: str) -> LLMAnswer:
@@ -60,10 +94,17 @@ class LLMGateway:
     # ---- core ---------------------------------------------------------
     def _ask(self, task: str, system: str, user_text: str, key_fields: tuple[str, ...]) -> LLMAnswer:
         clean = self.guard.sanitize(user_text)  # raises PrivacyBlocked if the text must not leave
-        samples = []
+        samples, errors = [], []
         for i in range(max(1, self.s.llm_samples)):
-            raw = self._mock(task, clean.text) if self.s.llm_mode == "mock" else self._remote(system, clean.text, i)
-            samples.append(raw)
+            if self.s.llm_mode == "mock":
+                samples.append(normalize(task, self._mock(task, clean.text)))
+                continue
+            try:
+                samples.append(normalize(task, self._remote(system, clean.text, i)))
+            except (httpx.HTTPError, ValueError, KeyError) as e:
+                errors.append(str(e)[:200])
+        if not samples:
+            raise LLMUnavailable(f"No usable answer from {self.s.llm_model}: {errors[-1] if errors else 'unknown error'}")
         keys = [json.dumps({k: s.get(k) for k in key_fields}, sort_keys=True) for s in samples]
         top, n = Counter(keys).most_common(1)[0]
         chosen = next(s for s, k in zip(samples, keys) if k == top)
@@ -81,15 +122,26 @@ class LLMGateway:
         payload = {
             "model": self.s.llm_model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
-            "temperature": 0.0 if i == 0 else 0.7,
+            "temperature": 0.0 if i == 0 else self.s.llm_temperature,
             "response_format": {"type": "json_object"},
         }
-        r = httpx.post(f"{self.s.llm_base_url.rstrip('/')}/chat/completions", json=payload,
-                       headers={"Authorization": f"Bearer {self.s.llm_api_key}"}, timeout=self.s.llm_timeout_s)
-        r.raise_for_status()
-        content = r.json()["choices"][0]["message"]["content"]
-        m = re.search(r"\{.*\}", content, re.DOTALL)
-        return json.loads(m.group(0)) if m else {}
+        url = f"{self.s.llm_base_url.rstrip('/')}/chat/completions"
+        headers = {"Authorization": f"Bearer {self.s.llm_api_key}"}
+        last: Exception | None = None
+        for _ in range(1 + max(0, self.s.llm_retries)):
+            try:
+                post = self.client.post if self.client else httpx.post
+                r = post(url, json=payload, headers=headers, timeout=self.s.llm_timeout_s)
+                r.raise_for_status()
+                content = r.json()["choices"][0]["message"]["content"] or ""
+                content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL)  # reasoning models
+                m = re.search(r"\{.*\}", content, re.DOTALL)
+                if not m:
+                    raise ValueError("no JSON object in the answer")
+                return json.loads(m.group(0))
+            except (httpx.HTTPError, ValueError, KeyError) as e:
+                last = e
+        raise last or ValueError("no answer")
 
     # ---- offline mock (deterministic rules over the sanitized text) ----
     def _mock(self, task: str, text: str) -> dict:

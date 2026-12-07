@@ -106,7 +106,7 @@ def trace(db: Session, f: Finding) -> dict:
         "finding": finding_dict(f),
         "policy_source": {"framework": r.framework.code, "framework_name": r.framework.name_en, "clause": r.clause_ref,
                           "source_version_id": r.source_version_id},
-        "requirement": {"key": r.key, "version": r.version, "status": r.status, "title": r.title_en, "text": r.text, "min_level": r.min_level,
+        "requirement": {"key": r.key, "version": r.version, "status": r.status, "title": r.title_en, "text": r.text, "text_fr": r.text_fr, "min_level": r.min_level,
                         "genai_only": r.genai_only, "criteria": r.criteria, "approved_by": r.approved_by},
         "applicability": {"system": s.key, "aia_id": s.aia_id, "impact_level": s.impact_level, "applies": applies(r, s)},
         "control": {"key": ctl.key, "title": ctl.title_en, "type": ctl.type, "rubric": ctl.rubric},

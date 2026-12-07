@@ -99,6 +99,7 @@ export function Monitoring() {
       <label htmlFor="msys" className="note">System <select id="msys" value={sys} onChange={(e) => setSys(e.target.value)}>
         {systems.data?.map((s) => <option key={s.key} value={s.key}>{s.key} {s.name}</option>)}</select></label>
       {m.data ? <div className="cols"><Chart s={m.data.perf} thr={m.data.thresholds.perf} /><Chart s={m.data.fair} thr={m.data.thresholds.fair} /></div> : <Loading error={m.error} />}
+      <Parameters />
     </>
   );
 }
@@ -121,6 +122,30 @@ export function Tickets() {
       ) : <Loading error={tk.error} />}
       <h2>Alerts</h2>
       {al.data && <ul className="list">{al.data.map((a, i) => <li key={i}><span className={`tag ${a.severity}`}>{a.severity}</span> {lang === "fr" ? a.fr : a.en} <span className="note">{a.channel}{a.delivered ? " · delivered" : ""}</span></li>)}</ul>}
+    </>
+  );
+}
+
+function Parameters() {
+  const { me } = useApp();
+  const ps = useApi<any>("/parameters?include_retired=true");
+  const act = useAction();
+  const [value, setValue] = useState("0.80");
+  const [source, setSource] = useState("");
+  const approver = me.permissions.includes("parameter.set");
+  return (
+    <>
+      <h2>Operating parameters</h2>
+      <p className="muted">Values the policy leaves to the department. The DADM sets no fairness number, so each department sets one and says where it comes from. Changing a value reassesses the metric controls and is logged.</p>
+      {ps.data ? <div className="tbl"><table><thead><tr><th>Parameter</th><th>System</th><th>Value</th><th>Source</th><th>Set by</th><th>Status</th></tr></thead>
+        <tbody>{ps.data.items.length === 0 && <tr><td colSpan={6} className="muted">None set. Fairness controls show "Unable to determine" until an approver sets fairness.min_ratio.</td></tr>}
+          {ps.data.items.map((p: any) => <tr key={p.id} className={p.status === "retired" ? "faded" : ""}><td className="mono">{p.key}</td><td>{p.system ?? "All"}</td>
+            <td className="mono">{p.value}</td><td className="wide">{p.source}</td><td>{p.set_by}</td><td>{p.status}</td></tr>)}</tbody></table></div> : <Loading error={ps.error} />}
+      {approver ? <form className="card form" onSubmit={(e) => { e.preventDefault(); act.run(() => post("/parameters", { key: "fairness.min_ratio", value: Number(value), source }), (r) => `Set to ${r.parameter.value}. ${r.changes.length} results changed.`); }}>
+        <label htmlFor="pv">fairness.min_ratio<input id="pv" type="number" step="0.01" min="0" max="1" value={value} onChange={(e) => setValue(e.target.value)} /></label>
+        <label htmlFor="ps">Source (policy, standard or decision record)<input id="ps" value={source} onChange={(e) => setSource(e.target.value)} /></label>
+        <button className="primary" type="submit">Set value</button><Msg msg={act.msg} />
+      </form> : <p className="locked">Only an approver can set operating parameters.</p>}
     </>
   );
 }

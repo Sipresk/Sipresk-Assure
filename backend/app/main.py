@@ -24,6 +24,7 @@ from .models import (
     Finding,
     Framework,
     ImpactRun,
+    OperatingParameter,
     PolicyException,
     RegisterEntry,
     Requirement,
@@ -34,7 +35,7 @@ from .models import (
 )
 from .privacy import PrivacyBlocked
 from .security import CurrentUser, get_user
-from .services import audit, engine, impact, intake, monitoring, registry, tickets, views
+from .services import audit, engine, impact, intake, monitoring, params, registry, tickets, views
 
 
 @asynccontextmanager
@@ -238,7 +239,8 @@ def requirements(include_retired: bool = True, user: CurrentUser = Depends(get_u
     out = []
     for r in db.scalars(q.order_by(Requirement.key, Requirement.version)):
         out.append({"key": r.key, "version": r.version, "framework": r.framework.code, "status": r.status, "clause": r.clause_ref,
-                    "title_en": r.title_en, "title_fr": r.title_fr, "min_level": r.min_level, "genai_only": r.genai_only,
+                    "title_en": r.title_en, "title_fr": r.title_fr, "text": r.text, "text_fr": r.text_fr,
+                    "min_level": r.min_level, "genai_only": r.genai_only,
                     "criteria": r.criteria, "approved_by": r.approved_by,
                     "controls": [c.key for c in db.scalars(select(Control).where(Control.requirement_key == r.key))]})
     return out
@@ -465,6 +467,34 @@ def register_export(user: CurrentUser = Depends(get_user), db: Session = Depends
     """Records ready for the GC AI Register, using its published column names."""
     t = db.get(Tenant, user.tenant_id)
     return {"fields": views.REGISTER_FIELDS, "records": views.register_export(db, user.tenant_id, t.name_en)}
+
+
+# ---------------------------------------------------------------- operating parameters
+class ParameterIn(BaseModel):
+    key: str = Field(description="For example fairness.min_ratio")
+    value: float
+    source: str = Field(description="Where the value comes from: policy, standard or decision record")
+    system: str = ""
+
+
+@app.get("/parameters")
+def list_parameters(include_retired: bool = False, user: CurrentUser = Depends(get_user), db: Session = Depends(get_session)):
+    q = select(OperatingParameter).where(OperatingParameter.tenant_id == user.tenant_id)
+    if not include_retired:
+        q = q.where(OperatingParameter.status == "active")
+    return {"known": params.KNOWN, "items": [params.as_dict(p) for p in db.scalars(q.order_by(OperatingParameter.id))]}
+
+
+@app.post("/parameters", status_code=201)
+def set_parameter(body: ParameterIn, user: CurrentUser = Depends(get_user), db: Session = Depends(get_session)):
+    """Set a department value the policy leaves open. Approvers only; audited; metric controls are reassessed."""
+    user.require("parameter.set")
+    try:
+        p, ch = params.set_value(db, user, body.key, body.value, body.source, body.system)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    db.commit()
+    return {"parameter": params.as_dict(p), "changes": ch}
 
 
 # ---------------------------------------------------------------- public GC AI Register (real data)

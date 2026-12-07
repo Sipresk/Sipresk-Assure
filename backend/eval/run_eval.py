@@ -161,9 +161,14 @@ def main() -> dict:
     res["tickets"] = [{k: t[k] for k in ("key", "system", "title", "status")} for t in c.get("/tickets", headers=H("owner")).json()]
 
     passed = {k: res[k] >= v for k, v in TARGETS.items()}
+    st = __import__("app.config", fromlist=["x"]).get_settings()
+    res["llm"] = {"mode": st.llm_mode, "model": st.llm_model if st.llm_mode != "mock" else "mock-rules-1",
+                  "samples": st.llm_samples, "appendix_mode": st.dadm_appendix}
     lines = ["# TRL 5 evaluation report", "",
              "Policy change: official DADM 2019 text to the June 24, 2025 amendment (TBS XML).",
-             "Systems: four fake demo systems (SSC) and two real systems from published AIA results (IRCC, CBSA).", "", f"LLM mode: `{__import__('app.config', fromlist=['x']).get_settings().llm_mode}`", "",
+             "Systems: three test systems (SSC) and 39 real systems from published AIAs (11 departments).", "", f"LLM mode: `{__import__('app.config', fromlist=['x']).get_settings().llm_mode}`", "",
+             f"Model: `{res['llm']['model']}`, samples per question: {res['llm']['samples']}, "
+             f"Appendix C given as: `{res['llm']['appendix_mode']}`", "",
              "| Measure | Result | Target | Pass |", "|---|---|---|---|"]
     for k, v in TARGETS.items():
         lines.append(f"| {k.replace('_', ' ')} | {res[k]:.2f} | {v:.2f} | {'yes' if passed[k] else 'NO'} |")
@@ -173,7 +178,10 @@ def main() -> dict:
               f"Audit chain intact: {res['audit_chain_intact']}", "", "## Tickets", ""]
     lines += [f"- {t['key']} {t['system']}: {t['title']} ({t['status']})" for t in res["tickets"]]
     lines += ["", "## Notes", ""] + ([f"- {n}" for n in notes] or ["- none"])
-    (Path(__file__).parent / "report.md").write_text("\n".join(lines) + "\n")
+    out = Path(__file__).parent / (f"report-{res['llm']['model'].split('/')[-1]}-{res['llm']['appendix_mode']}.md"
+                                   if st.llm_mode != "mock" else "report.md")
+    out.write_text("\n".join(lines) + "\n")
+    (out.with_suffix(".json")).write_text(json.dumps({k: v for k, v in res.items() if k != "tickets"}, indent=2, default=str))
     summary = {**{k: round(v, 3) if isinstance(v, float) else v for k, v in res.items() if k != "tickets"}, "all_targets_met": all(passed.values())}
     print(json.dumps(summary, indent=2))
     return summary

@@ -1,60 +1,64 @@
 """Read results exported by the official Algorithmic Impact Assessment tool (github.com/canada-ca/aia-eia-js).
 
-The export ("version": "v0.10.0", "data": {...}) stores each answer as a code such as "item1-2"
-(first choice, worth 2 points) or "item2-0" (second choice, no points). For yes/no questions the
-first choice is Yes. Free-text answers are stored as text. The impact level is NOT in the export:
-the tool computes it on screen, and it appears in the results PDF. It must be given separately.
+An export ("version": "v0.10.0", "data": {...}) stores each answer as a code such as "item1-2"
+(first choice, worth 2 points). The impact level is not in the export; the tool computes it on
+screen. This module recomputes it with the same rules as the tool (src/store.ts,
+calculateFinalScore), using the questionnaire of the matching tool version (seed/aia-survey).
 
-answers_to_evidence() turns the yes/no mitigation answers that map to DADM controls into short
-evidence statements, each pointing back to the question it came from.
+answers_to_evidence() turns the yes/no answers that match DADM controls into short evidence
+statements, each pointing to its question. Questions are found by their wording, not their
+internal name, because names changed between tool versions.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+from functools import lru_cache
 from pathlib import Path
 
-# (field, control, question label in the results PDF, sentence if Yes, sentence if No)
+SURVEY_DIR = Path(__file__).resolve().parents[2] / "seed" / "aia-survey"
+VERSIONS = ("v0.9", "v0.9.1", "v0.10.0", "v1.0.0", "v1.0.1")
+SELECT = ("radiogroup", "checkbox", "dropdown")
+
+# (control, short label, words that must all be in the question, sentence if Yes, sentence if No)
 RULES = [
-    ("fairnessImplementation2", "CTL-DOCUMENT", "Procedural fairness: audit trail records all recommendations or decisions",
+    ("CTL-DOCUMENT", "audit trail records all decisions", ["audit trail", "recommendations or decisions"],
      "The audit trail records all recommendations or decisions made by the system.",
      "The audit trail does not record all recommendations or decisions made by the system."),
-    ("fairnessImplementation8", "CTL-DOCUMENT", "Procedural fairness: audit trail identifies the system version for each decision",
+    ("CTL-DOCUMENT", "system version per decision", ["version of the system was used"],
      "The audit trail identifies the system version used for each decision.",
      "The audit trail does not identify the system version used for each decision."),
-    ("fairnessImplementation5", "CTL-DOCUMENT", "Procedural fairness: log of all changes to the model and system",
+    ("CTL-DOCUMENT", "log of changes to model and system", ["log", "changes made to the"],
      "A change log records all changes made to the model and the system.",
      "There is no change log of the changes made to the model and the system."),
-    ("fairnessImplementation16", "CTL-DOCUMENT", "Procedural fairness: change control records changes to operation or performance",
+    ("CTL-DOCUMENT", "change control", ["change control"],
      "Change control records changes to how the system operates or performs.",
      "Change control does not record changes to how the system operates or performs."),
-    ("fairnessImplementation12", "CTL-FEEDBACK", "Procedural fairness: mechanism to capture user feedback",
+    ("CTL-FEEDBACK", "user feedback", ["feedback by users"],
      "A mechanism captures feedback from users of the system.",
      "There is no mechanism to capture feedback from users of the system."),
-    ("fairnessImplementation14", "CTL-FEEDBACK", "Procedural fairness: human override of system decisions",
-     "Officers can override the decisions of the system.",
-     "Officers cannot override the decisions of the system."),
-    ("fairnessImplementation15", "CTL-FEEDBACK", "Procedural fairness: overrides are logged",
+    ("CTL-FEEDBACK", "human override", ["human override"],
+     "Officers can override the decisions of the system.", "Officers cannot override the decisions of the system."),
+    ("CTL-FEEDBACK", "overrides logged", ["log the instances when overrides"],
      "Each override is logged.", "Overrides are not logged."),
-    ("fairnessImplementation13", "CTL-RECOURSE", "Procedural fairness: recourse process for clients",
+    ("CTL-RECOURSE", "recourse process", ["recourse process"],
      "A recourse process lets clients challenge the decision.",
      "There is no recourse process for clients to challenge the decision."),
-    ("dataQualityImplementation1", "CTL-BIAS-TEST", "Data quality: documented processes to test datasets for bias",
+    ("CTL-BIAS-TEST", "bias testing of datasets", ["test datasets against biases"],
      "Datasets are tested for bias and other unexpected outcomes using documented processes.",
      "There are no documented processes to test datasets for bias."),
-    ("dataQualityImplementation3", "CTL-DATAQ", "Data quality: process to document how data quality issues were resolved",
+    ("CTL-DATAQ", "data quality issues documented", ["data quality issues"],
      "Data quality issues found during design are documented with how they were resolved.",
      "Data quality issues found during design are not documented."),
-    ("dataQualityImplementation8", "CTL-DATAQ", "Data quality: process to manage the risk of outdated or unreliable data",
+    ("CTL-DATAQ", "outdated or unreliable data", ["outdated or unreliable data"],
      "A documented process manages the risk that outdated or unreliable data is used.",
      "There is no documented process to manage outdated or unreliable data."),
-    ("dataQualityImplementation5", "CTL-GBA", "Data quality: Gender-based Analysis Plus of the data",
-     "A Gender-based Analysis Plus of the data was done.",
-     "No Gender-based Analysis Plus of the data was done."),
-    ("privacyImplementation1", "CTL-DATA-GOV", "Privacy: Privacy Impact Assessment done or updated",
+    ("CTL-GBA", "GBA Plus of the data", ["analysis plus", "of the data"],
+     "A Gender-based Analysis Plus of the data was done.", "No Gender-based Analysis Plus of the data was done."),
+    ("CTL-DATA-GOV", "Privacy Impact Assessment", ["have you undertaken a p"],
      "A Privacy Impact Assessment was done or updated for the system.",
      "No Privacy Impact Assessment was done or updated for this system."),
-    ("fairnessImplementation11", "CTL-DATA-GOV", "Procedural fairness: process to grant, monitor and revoke access",
+    ("CTL-DATA-GOV", "access permissions", ["revoke access permission"],
      "A process grants, monitors and revokes access to the system.",
      "There is no process to grant, monitor and revoke access to the system."),
 ]
@@ -69,11 +73,100 @@ def load(path: str | Path) -> dict:
     return d
 
 
-def answer(code) -> bool | None:
-    """True for Yes, False for No, None when unanswered or not a yes/no code."""
-    if not isinstance(code, str) or not code.startswith("item"):
-        return None
-    return code.startswith("item1")
+def _norm(version: str) -> str:
+    v = version if version.startswith("v") else f"v{version}"
+    if v in VERSIONS:
+        return v
+    older = [x for x in VERSIONS if x <= v]  # simple string order is fine for these five
+    return older[-1] if older else VERSIONS[0]
+
+
+@lru_cache
+def survey(version: str) -> dict:
+    """{question name: (question, parent panel name)} for a tool version."""
+    s = json.loads((SURVEY_DIR / _norm(version) / "survey-enfr.json").read_text(encoding="utf-8"))
+    out: dict[str, tuple[dict, str]] = {}
+
+    def walk(els, parent):
+        for e in els:
+            if e.get("type") == "panel":
+                walk(e.get("elements", []), e.get("name", ""))
+            elif "name" in e:
+                out[e["name"]] = (e, parent)
+    for p in s["pages"]:
+        walk(p.get("elements", []), p.get("name", ""))
+    return out
+
+
+def _val(v) -> float:
+    if isinstance(v, list):
+        return sum(_val(x) for x in v)
+    if isinstance(v, (int, float)):
+        return v
+    if isinstance(v, str) and "-" in v:
+        try:
+            return float(v[v.rfind("-") + 1:])
+        except ValueError:
+            return 0
+    return 0
+
+
+def _kind(name: str) -> int:  # store.ts getScoreTypeHelper: 2 raw, 3 mitigation, 1 none
+    return 2 if name.endswith("-RS") else 3 if name.endswith("-MS") else 1 if name.endswith("-NS") else 0
+
+
+def score(data: dict, version: str) -> dict:
+    """Raw impact score, mitigation score, final score and impact level, as the tool computes them."""
+    raw = max_raw = mit = max_mit = 0.0
+    for name, (q, parent) in survey(version).items():
+        if q.get("type") not in SELECT:
+            continue
+        k = _kind(name) or _kind(parent) or 1
+        vals = [_val(c["value"] if isinstance(c, dict) else c) for c in q.get("choices", [])]
+        mx = (max(vals) if vals else 0) if q["type"] != "checkbox" else sum(vals)
+        if k == 2:
+            raw, max_raw = raw + _val(data.get(name)), max_raw + mx
+        elif k == 3:
+            mit, max_mit = mit + _val(data.get(name)), max_mit + mx
+    total = round((1 - 0.15) * raw) if mit >= 0.8 * (max_mit / 2) else raw
+    level = 1 if total <= max_raw * 0.25 else 2 if total <= max_raw * 0.5 else 3 if total <= max_raw * 0.75 else 4
+    return {"raw": int(raw), "mitigation": int(mit), "total": int(total), "level": level, "max_raw": int(max_raw),
+            "tool_version": _norm(version)}
+
+
+def _title(q: dict) -> str:
+    t = q.get("title", "")
+    return (t.get("default", "") if isinstance(t, dict) else t) or ""
+
+
+def _choice_text(q: dict, code) -> str | None:
+    for c in q.get("choices", []):
+        if isinstance(c, dict) and c.get("value") == code:
+            t = c.get("text", "")
+            return (t.get("default", "") if isinstance(t, dict) else t).strip()
+    return None
+
+
+def _find(version: str, words: list[str]) -> tuple[str, dict] | None:
+    hits = [(n, q) for n, (q, _) in survey(version).items()
+            if q.get("type") in SELECT and all(w in _title(q).lower() for w in words)]
+    hits.sort(key=lambda h: (0 if "Implementation" in h[0] else 1, h[0]))  # implementation phase first
+    return hits[0] if hits else None
+
+
+def answers_to_evidence(data: dict, version: str) -> list[dict]:
+    out = []
+    for ctl, label, words, yes, no in RULES:
+        hit = _find(version, words)
+        if not hit:
+            continue
+        name, q = hit
+        text = _choice_text(q, data.get(name))
+        if text not in ("Yes", "No"):
+            continue  # unanswered or "Not applicable"
+        out.append({"control": ctl, "field": name, "question": _title(q).strip(), "label": label,
+                    "answer": text, "text": yes if text == "Yes" else no})
+    return out
 
 
 def summary(d: dict) -> dict:
@@ -84,15 +177,3 @@ def summary(d: dict) -> dict:
             "branch": a.get("projectDetailsBranch", "").strip(), "program": a.get("projectDetailsProgram", "").strip(),
             "decision": (a.get("decisionSector3") or "").replace("**", "").strip(), "pib": a.get("aboutDataSource12", ""),
             "description": (a.get("projectDetailsDescription") or "").strip().strip('"').strip()}
-
-
-def answers_to_evidence(d: dict) -> list[dict]:
-    a = d["data"]
-    out = []
-    for field, ctl, label, yes, no in RULES:
-        v = answer(a.get(field))
-        if v is None:
-            continue
-        out.append({"control": ctl, "field": field, "question": label, "answer": "Yes" if v else "No",
-                    "text": yes if v else no})
-    return out

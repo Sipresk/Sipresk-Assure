@@ -9,7 +9,8 @@ Sources and licences are listed in `backend/seed/official/SOURCES.md`.
 |---|---|---|
 | DADM requirements | Official TBS XML, 2019 original and June 2025 text | `app/importers/dadm_xml.py` reads section 6 and Appendix C. Each clause becomes one requirement version. The lowest level at which Appendix C sets a requirement is added as a sentence ("Appendix C: this applies from impact level II and up"). |
 | Policy change | The real June 24, 2025 amendment | Seeding loads 2019. Loading the official 2025 text replays the real change: 20 modified, 7 added, 4 retired, and peer review renumbered from 6.3.4 to 6.3.7 (followed by stable keys in `catalog.yaml`). |
-| Systems | Two published AIAs (IRCC work permit triage, CBSA CRES/ReportIn) | `app/importers/aia.py` reads the AIA tool export. Yes/no answers that match DADM controls become evidence, each pointing to its question (`aia://file#field`). Facts from the CBSA peer review are added by hand in `seed/official/systems.yaml`. They sit in the `goc` tenant. |
+| Systems | All 39 published AIAs we could find (11 departments): 2 full exports (IRCC work permits, CBSA CRES) and 37 from a public corpus | `app/importers/aia.py` reads the answers, recomputes the impact level with the AIA tool's own rules, and turns yes/no answers that match DADM controls into evidence pointing to the question. Questions are found by wording, so all tool versions (v0.9 to v1.0.1) work. Facts from the CBSA peer review are added by hand in `seed/official/systems.yaml`. All sit in the `goc` tenant. 21 are linked to their GC AI Register row. |
+| Fairness threshold | None in the DADM | Set per department as an operating parameter, with its source, by an approver. SSC uses 0.80, citing the four-fifths rule (29 CFR 1607.4(D)). A department with no value gets "Unable to determine", not a made-up number. |
 | Register | GC AI Register, 412 rows | Loaded into a shared, read-only table. Searchable at *GC AI Register (real data)*. The two real systems are linked to their register rows (2526-IRCC-014, 2526-CBSA-ASFC-003). The register export uses the register's real column names. |
 
 ## What the real data shows
@@ -38,10 +39,36 @@ These are findings from published documents, not judgments about the departments
 - The DADM sets no numeric fairness threshold. The 0.80 used for monitoring is an SSC operating
   parameter and is labelled as such.
 
+## Test systems
+
+SYS-A, SYS-B and SYS-C stay. They are the challenge's test bed: real software in `test-systems/`
+that sends live metrics through the connector, trained on synthetic data with planted faults.
+We cannot connect a real department's production system from here, so monitoring and drift are
+shown on these. Their registry records and evidence are test fixtures and are labelled "Test
+system". The made-up records SYS-D and SYS-X are gone.
+
+## Real LLM
+
+Nothing in this workspace can reach a GPU or a model download site, so the real-model run has to
+happen on your own GPUs. Everything is ready:
+
+- `scripts/real-llm-eval.sh` starts vLLM and runs the evaluation twice: with the Appendix C level
+  stated (tests the pipeline) and with the Appendix C table only (tests whether the model can read
+  the levels itself).
+- The remote path is tested end to end against a stand-in server (`eval/fake_llm_server.py`):
+  privacy guard, retries, answer clean-up and voting all work.
+
+## French DADM
+
+The importer reads French TBS XML with the same rules, adds French clause text to each
+requirement, and checks that the English and French texts give the same Appendix C level (a
+mismatch lowers the draft confidence and is flagged). The two French files still need to be
+downloaded by hand (names in `SOURCES.md`).
+
 ## Limits
 
 - Assessments of the real systems use only what is published. A department would add its own
   evidence, so "unable to determine" often means "not in public documents".
 - The mock LLM judges evidence with keywords and simple negation. Results must be confirmed with a
   real model (see `trl5-validation-plan.md`).
-- Only the English DADM text is loaded.
+- The French DADM files are not in the repo yet (see above).

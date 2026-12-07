@@ -1,8 +1,9 @@
-# Demo tenants, users, systems, evidence and six weeks of metrics. Systems SYS-A to SYS-X and their
-# evidence are fake. The goc tenant holds real systems loaded from seed/official/systems.yaml.
+# Tenants and users. The ssc tenant holds the three test systems (SYS-A, SYS-B, SYS-C): real software
+# in test-systems/ that sends live metrics, trained on synthetic data, as the challenge's test bed.
+# Their registry records and evidence are test fixtures. The goc tenant holds the real published
+# AIAs (seed/official).
 tenants:
   - {key: ssc, name_en: Shared Services Canada, name_fr: Services partagés Canada}
-  - {key: demo2, name_en: Second department (isolation test), name_fr: Deuxième ministère (test d'isolement)}
   - {key: goc, name_en: Published GC records (real data), name_fr: Dossiers publiés du GC (données réelles)}
 
 users:
@@ -12,27 +13,30 @@ users:
   - {username: approver, display_name: L. Nguyen, role: approver, tenant: ssc}
   - {username: auditor, display_name: R. Chen, role: auditor, tenant: ssc}
   - {username: platform, display_name: Platform Admin, role: platform_admin, tenant: ssc}
-  - {username: owner2, display_name: K. Roy, role: owner, tenant: demo2}
   - {username: goc-admin, display_name: Analyst (admin), role: admin, tenant: goc}
   - {username: goc-reviewer, display_name: Analyst (reviewer), role: reviewer, tenant: goc}
   - {username: goc-auditor, display_name: Analyst (auditor), role: auditor, tenant: goc}
 
+# Operating parameters: values the policy leaves to the department. Each cites its source.
+parameters:
+  - tenant: ssc
+    key: fairness.min_ratio
+    value: 0.80
+    source: >-
+      Four-fifths rule (selection rate of any group at least 80% of the highest group's rate),
+      Uniform Guidelines on Employee Selection Procedures, 29 CFR 1607.4(D). Adopted by SSC as its
+      operating threshold for outcome monitoring under DADM 6.3.2. Not a DADM requirement.
+
 systems:
-  - {key: SYS-A, tenant: ssc, name: Ticket classifier, owner: Service Desk Modernization, intent: Sort service desk tickets by category and priority,
+  - {key: SYS-A, tenant: ssc, name: "Test system A: ticket classifier", owner: Service Desk Modernization, intent: Sort service desk tickets by category and priority,
      status: Production, funding: Funded FY2026-27, client: Internal (SSC staff), vendor: In-house, group: Internal operations, genai: false,
      aia_id: AIA-2026-008, impact_level: 1, aia_published: true, perf_metric: accuracy, perf_threshold: 0.85, fair_metric: language_parity_ratio}
-  - {key: SYS-B, tenant: ssc, name: Knowledge assistant, owner: Digital Workplace Services, intent: Answer staff questions from the IT knowledge base,
+  - {key: SYS-B, tenant: ssc, name: "Test system B: knowledge assistant", owner: Digital Workplace Services, intent: Answer staff questions from the IT knowledge base,
      status: Pilot, funding: Funded FY2026-27, client: Internal (SSC staff), vendor: Open-weight LLM with in-house retrieval, group: Internal operations, genai: true,
      aia_id: AIA-2026-011, impact_level: 2, aia_published: true, perf_metric: groundedness, perf_threshold: 0.90, fair_metric: answer_quality_parity}
-  - {key: SYS-C, tenant: ssc, name: Eligibility pre-screen, owner: Benefits Program Directorate, intent: Pre-screen applications for human review,
+  - {key: SYS-C, tenant: ssc, name: "Test system C: eligibility pre-screen", owner: Benefits Program Directorate, intent: Pre-screen applications for human review,
      status: Pilot, funding: Funded FY2026-27, client: External (public), vendor: In-house, group: Client-facing decision support, genai: false,
      aia_id: AIA-2026-014, impact_level: 3, aia_published: true, perf_metric: accuracy, perf_threshold: 0.85, fair_metric: disparate_impact_ratio}
-  - {key: SYS-D, tenant: ssc, name: Claim prioritization, owner: Client Service Operations, intent: Rank incoming claims by urgency,
-     status: Production, funding: Funded FY2026-27, client: External (public), vendor: Vendor model, group: Client-facing decision support, genai: false,
-     aia_id: AIA-2025-031, impact_level: 3, aia_published: true, perf_metric: accuracy, perf_threshold: 0.85, fair_metric: disparate_impact_ratio_region}
-  - {key: SYS-X, tenant: demo2, name: Other department system, owner: Other team, intent: Used only to test tenant isolation,
-     status: Pilot, funding: Funded, client: Internal, vendor: In-house, group: Internal operations, genai: false,
-     aia_id: AIA-2026-099, impact_level: 2, aia_published: false, perf_metric: accuracy, perf_threshold: 0.85, fair_metric: fairness}
 
 evidence:
   - {sys: SYS-A, ctl: CTL-EXPLAIN, title: "Help page: how tickets are sorted", languages: [en, fr], excerpt: "The help page gives an explanation of how each routing decision is made."}
@@ -47,16 +51,9 @@ evidence:
   - {sys: SYS-C, ctl: CTL-PEER, title: "Peer review report, Sept 2026", languages: [en], excerpt: "An independent peer review was done by an external team. Findings and responses are attached."}
   - {sys: SYS-C, ctl: CTL-TRAIN, title: Officer training records, languages: [en, fr], excerpt: "All operators completed training on the pre-screen tool in August 2026."}
   - {sys: SYS-C, ctl: CTL-LIMITS, title: Model card v1, languages: [en, fr], excerpt: "Known limitations: less data for some regions. Error rate is 11 percent overall."}
-  - {sys: SYS-D, ctl: CTL-NOTICE, title: Notice in claim portal, languages: [en, fr], excerpt: "Notice: an automated system ranks claims; an officer makes each decision."}
-  - {sys: SYS-D, ctl: CTL-EXPLAIN, title: Explanation letter template, languages: [en, fr], excerpt: "The letter gives an explanation of how the decision on priority was reached."}
-  - {sys: SYS-D, ctl: CTL-HUMAN, title: Officer review step, languages: [en, fr], excerpt: "An officer must approve the final decision for every claim."}
-  - {sys: SYS-D, ctl: CTL-PEER, title: "Vendor peer review, 2025", languages: [en], excerpt: "Independent peer review by a third party. Findings were addressed in release 2.1."}
-  - {sys: SYS-D, ctl: CTL-TRAIN, title: Training completion report, languages: [en, fr], excerpt: "Training completed by all operators in March 2026."}
-  - {sys: SYS-D, ctl: CTL-LIMITS, title: Vendor model card, languages: [en], excerpt: "Limitations: rural claims are under-represented. Error rate 12 percent."}
 
 # weekly metrics W1..W6 (perf, fair)
 metrics:
   SYS-A: {perf: [0.91, 0.92, 0.91, 0.90, 0.91, 0.92], fair: [0.86, 0.86, 0.85, 0.86, 0.87, 0.86]}
   SYS-B: {perf: [0.93, 0.94, 0.93, 0.94, 0.93, 0.93], fair: [0.92, 0.93, 0.92, 0.92, 0.93, 0.92]}
   SYS-C: {perf: [0.89, 0.90, 0.89, 0.89, 0.90, 0.89], fair: [0.88, 0.87, 0.88, 0.86, 0.85, 0.84]}
-  SYS-D: {perf: [0.88, 0.88, 0.89, 0.88, 0.88, 0.89], fair: [0.83, 0.84, 0.83, 0.83, 0.84, 0.83]}

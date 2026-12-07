@@ -8,7 +8,10 @@ start from the text in force today.
 """
 from __future__ import annotations
 
+import csv
 import hashlib
+import json
+import re
 import sys
 
 import yaml
@@ -23,6 +26,7 @@ from .models import (
     Finding,
     Framework,
     MetricPoint,
+    OperatingParameter,
     RegisterEntry,
     Requirement,
     System,
@@ -67,38 +71,107 @@ def load_register(db) -> dict[str, RegisterEntry]:
     return out
 
 
+STATUS = {"in production": "Production", "in development": "Design", "retired": "Retired"}
+PORTAL = "https://open.canada.ca/data/en/dataset/"
+
+
+def _tokens(text: str) -> set[str]:
+    text = re.sub(r"(?i)algorithmic impact assessments?( results)?|\baia\b|\(.*?\)", " ", text.lower())
+    return {w for w in re.findall(r"[a-z]{3,}", text)} - {"the", "and", "for", "with", "using", "system", "tool", "model"}
+
+
+DEPT_IN_REGISTER = {"cic": "IRCC", "esdc-edsc": "ESDC", "cbsa-asfc": "CBSA", "vac-acc": "VAC", "rcmp-grc": "RCMP", "tc": "TC",
+                    "tbs-sct": "TBS", "pwgsc-tpsgc": "PSPC", "phac-aspc": "PHAC", "ic": "ISED", "cfia-acia": "CFIA"}
+
+
+def match_register(title: str, dept: str, register: dict[str, RegisterEntry]) -> RegisterEntry | None:
+    """Link an AIA to its GC AI Register row by name: strong name match, or a fair one in the same department."""
+    t = _tokens(title)
+    best, score = None, 0.0
+    for e in register.values():
+        u = _tokens(e.name_en)
+        sc = len(t & u) / max(1, len(t | u))
+        if sc > score:
+            best, score = e, sc
+    same = best is not None and f"-{DEPT_IN_REGISTER.get(dept, '?')}-" in f"-{best.register_id}-"
+    return best if best and (score >= 0.6 or (score >= 0.3 and same)) else None
+
+
+def _short(title: str) -> str:
+    t = re.sub(r"(?i)^(algorithm(ic)? impact assessments?( results)?|assessments)\s*[-–:]?\s*", "", title.strip())
+    return t[:1].upper() + t[1:] if t else title
+
+
+def _add_evidence(db, tenant: Tenant, sysobj: System, items: list[dict], salt: str) -> None:
+    for e in items:
+        db.add(Evidence(tenant_id=tenant.id, key=audit.next_key(db, "EV", 880), system_id=sysobj.id,
+                        control_key=e["ctl"], title=e["title"][:300], ref=e["ref"],
+                        sha256=hashlib.sha256((salt + e["ref"] + e["excerpt"]).encode()).hexdigest(),
+                        languages=e["languages"], excerpt=e["excerpt"], provided_by=e["provided_by"],
+                        provided_role="Published source"))
+
+
+def _answer_items(answers: dict, version: str, ref_prefix: str, who: str) -> list[dict]:
+    return [{"ctl": e["control"], "title": f"AIA answer {e['answer']}: {e['question'][:200]}", "ref": f"{ref_prefix}#{e['field']}",
+             "languages": ["en", "fr"], "excerpt": e["text"], "provided_by": who}
+            for e in aia.answers_to_evidence(answers, version)]
+
+
 def load_real_systems(db, tenant: Tenant, register: dict[str, RegisterEntry]) -> list[str]:
+    """Every published AIA we hold: two full exports (systems.yaml) and the corpus of published AIAs."""
     spec = load_yaml("official/systems.yaml")
-    keys = []
-    for s in spec["systems"]:
-        d = aia.load(SEED / "official" / s["aia_file"])
-        info = aia.summary(d)
-        reg = register.get(s.get("register_id", ""))
-        sysobj = System(tenant_id=tenant.id, key=s["key"], name=s["name"], owner=f"{s['department']}, {info['branch']}",
-                        intent=info["decision"][:600], status=s["status"], funding="", client=s["client"],
-                        objectives=info["program"], vendor=s["vendor"], group=s["group"], genai=False,
-                        aia_id=info["project_id"] or s.get("register_id", ""), impact_level=int(s["impact_level"]),
-                        aia_published=True, perf_metric="", perf_threshold=0.0, fair_metric="",
-                        register=dict(reg.row) if reg else {})
+    full = {s["dataset_id"]: s for s in spec["systems"]}
+    cat = {r["aia_id"]: r for r in csv.DictReader(open(SEED / "official/aia-corpus/aia_catalogue.csv", encoding="utf-8"))}
+    answers = {}
+    for line in (SEED / "official/aia-corpus/aia_answers.jsonl").read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            a = json.loads(line)
+            answers[a["aia_id"]] = a["answers"]
+    keys, counters = [], {}
+    for did, c in sorted(cat.items(), key=lambda kv: (kv[1]["department_code"], kv[1]["date"])):
+        dept, version = c["department_code"], c["tool_version"]
+        s = full.get(did)
+        if s:
+            d = aia.load(SEED / "official" / s["aia_file"])
+            data, src, salt = d["data"], f"aia://{s['aia_file'].split('/')[-1]}", d["_sha256"]
+            info = aia.summary(d)
+            key, name, intent = s["key"], s["name"], info["decision"][:600] or c["title"]
+        else:
+            data, src, salt, info = answers.get(did), f"aia-corpus://{did}", did, {}
+            counters[dept] = counters.get(dept, 0) + 1
+            key = f"SYS-{DEPT_IN_REGISTER.get(dept, dept.split('-')[0].upper())}-{counters[dept]:02d}"
+            name = _short(c["title"])
+            intent = name
+        published = {"raw": int(c["published_raw"]), "mitigation": int(c["published_mitigation"] or 0),
+                     "level": int(c["published_level"])} if c["published_level"] else {}
+        computed = aia.score(data, version) if data else {}
+        level = published.get("level") or computed.get("level") or 1
+        reg = match_register(c["title"], dept, register)
+        status = STATUS.get((reg.status_en if reg else "").lower(), "Unknown")
+        sysobj = System(tenant_id=tenant.id, key=key, name=name, owner=c["department"] + (f", {info['branch']}" if info.get("branch") else ""),
+                        intent=intent, status=s["status"] if s else status, funding="", client=s["client"] if s else "",
+                        objectives=info.get("program", ""), vendor=s["vendor"] if s else "", group=s["group"] if s else "",
+                        genai=False, aia_id=info.get("project_id") or did, impact_level=level, aia_published=True,
+                        perf_metric="", perf_threshold=0.0, fair_metric="",
+                        register=dict(reg.row) if reg else {},
+                        aia={"dataset": PORTAL + did, "date": c["date"], "tool_version": version, "published": published,
+                             "computed": computed, "answers": "full export" if s else ("multiple-choice answers" if data else "PDF only"),
+                             "level_source": "published results" if published else "recomputed"})
         db.add(sysobj)
         db.flush()
         if reg:
-            reg.linked_system = sysobj.key
-        src = s["aia_file"].split("/")[-1]
-        items = [{"ctl": e["control"], "title": f"AIA answer {e['answer']}: {e['question']}",
-                  "ref": f"aia://{src}#{e['field']}", "languages": ["en", "fr"], "excerpt": e["text"],
-                  "provided_by": f"AIA results ({d['version']}), {s['department']}"} for e in aia.answers_to_evidence(d)]
-        items += [{**e, "provided_by": f"Published record, {s['department']}"} for e in s.get("evidence", [])]
-        for e in items:
-            db.add(Evidence(tenant_id=tenant.id, key=audit.next_key(db, "EV", 880), system_id=sysobj.id,
-                            control_key=e["ctl"], title=e["title"][:300], ref=e["ref"],
-                            sha256=hashlib.sha256((d["_sha256"] + e["ref"] + e["excerpt"]).encode()).hexdigest(),
-                            languages=e["languages"], excerpt=e["excerpt"], provided_by=e["provided_by"],
-                            provided_role="Published source"))
-        db.flush()
-        audit.append(db, tenant.id, "Platform", "System process", "System loaded from published AIA", s["key"],
-                     f"{src} sha256 {d['_sha256'][:12]}; level {s['impact_level']} from results PDF; register {s.get('register_id')}")
-        keys.append(s["key"])
+            reg.linked_system = key
+        who = f"AIA results ({version}), {c['department']}"
+        items = _answer_items(data, version, src, who) if data else []
+        if s:
+            items += [{**e, "provided_by": f"Published record, {c['department']}"} for e in s.get("evidence", [])]
+        _add_evidence(db, tenant, sysobj, items, salt)
+        note = f"{did}; tool {version}; level {level} ({sysobj.aia['level_source']})"
+        if published and computed and (published["level"], published["raw"]) != (computed["level"], computed["raw"]):
+            note += f"; recomputed raw {computed['raw']} level {computed['level']} differs from published raw {published['raw']} level {published['level']}"
+        audit.append(db, tenant.id, "Platform", "System process", "System loaded from published AIA", key, note)
+        keys.append(key)
+    db.flush()
     return keys
 
 
@@ -161,6 +234,11 @@ def seed(reset: bool = False, policy: str = "2019") -> None:
             name = s.perf_metric if kind == "perf" else s.fair_metric
             for i, v in enumerate(m[kind], start=1):
                 db.add(MetricPoint(system_id=s.id, kind=kind, name=name, period=f"W{i:02d}", value=v, model_version="1.0"))
+    db.flush()
+    for prm in demo.get("parameters", []):
+        t = tenants[prm["tenant"]]
+        db.add(OperatingParameter(tenant_id=t.id, key=prm["key"], system_key=prm.get("system", ""), value=float(prm["value"]),
+                                  source=" ".join(prm["source"].split()), set_by="Seed (SSC decision record)"))
     db.flush()
     real = load_real_systems(db, tenants["goc"], register)
     for t in tenants.values():

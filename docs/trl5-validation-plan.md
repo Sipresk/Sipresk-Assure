@@ -47,8 +47,9 @@ real database, real test AI systems, a real LLM served in Canada, and measured r
 ## Current results (mock LLM)
 
 Run `python -m eval.run_eval`. The run now uses the official DADM texts (2019 to June 2025) and two
-real systems from published AIAs. With the mock LLM every target is met (182 system-control pairs
+real systems from published AIAs. With the mock LLM every target is met (1,228 system-control pairs
 flagged by the 2025 change, recall and precision 1.00). Two cautions: the Appendix C levels are read
 by a rule-based parser and stated in the clause text, so the mock only has to read them; and the
-mock judges evidence with keywords. **The TRL 5 claim still needs the run with a real model, and
-the gold set confirmed by two policy experts.**
+mock judges evidence with keywords. **The TRL 5 claim still needs the run with a real model
+(`scripts/real-llm-eval.sh`, `table` mode in particular), and the gold set confirmed by two policy
+experts.**

@@ -12,11 +12,18 @@ downloaded by the project team and attached; the platform reads them as they are
 | `aia/cbsa-cres-reportin-en.json`, `aia/cbsa-cres-reportin-fr.json` | AIA tool export: CBSA Client Reporting and Engagement System (CRES) / ReportIn (impact level 2) | Open Government Portal, AIA collection |
 | `peer-review/cbsa-cres-peer-review-en.pdf`, `-fr.pdf` | Peer review of CRES by ESDC's Data Science Division, with CBSA's response | Open Government Portal, AIA collection |
 
+| `aia-corpus/` | Multiple-choice answers of 32 published AIAs and the metadata and published scores of 39 (11 departments) | aia-prefill-canada v1.0.1 (CC BY 4.0 compilation of Open Government Portal data); see `aia-corpus/NOTICE.md` |
+| `../aia-survey/<version>/survey-enfr.json` | The AIA tool questionnaire, one file per tool version | github.com/canada-ca/aia-eia-js history (MIT); see `../aia-survey/NOTICE.md` |
+
 Notes
 
-- The AIA JSON export does not store the impact level or scores. We copied them from the results
-  PDFs (IRCC: level 2, score 52, mitigation 35; CBSA: level 2, score 63, mitigation 31) into
-  `systems.yaml`.
+- The AIA JSON export does not store the impact level. The platform recomputes it with the AIA
+  tool's own rules and questionnaire version. This matches the published results for 30 of 32 AIAs
+  (and for both full exports: IRCC 52/35 level 2, CBSA 63/31 level 2). Where they differ, the
+  published level is used and the difference is written to the audit log.
+- French DADM: put the two French XML files here with these names, and they load automatically:
+  `dadm-2025-06-24-fr.xml` (https://www.tbs-sct.canada.ca/pol/doc-fra.aspx?id=32592, XML view) and
+  `dadm-2019-archived-2023-04-24-fr.xml` (French archived version). Our workspace cannot reach the
+  TBS site, so these must be downloaded by hand.
 - Open Government Portal data is under the Open Government Licence - Canada. TBS policy text is
   reproduced for non-commercial use; check the Canada.ca terms before any commercial reuse.
-- French versions of the DADM are available at `doc-fra.aspx?id=32592`. They are not loaded yet.

@@ -21,10 +21,10 @@ def test_policy_change_scenario(client):
     assert drafts["R-CONTINGENCY"]["change"] == "retired"
     assert drafts["R-PEER"]["clause"] == "6.3.7" and drafts["R-PEER"]["min_level"] == 2
     assert [drafts[k]["min_level"] for k in ("R-NOTICE", "R-TRAIN", "R-APPROVAL", "R-HUMAN")] == [1, 1, 1, 3]
-    assert drafts["R-MONITOR"]["criteria"]["threshold"] == 0.80  # departmental parameter, not in the DADM
+    assert "threshold" not in drafts["R-MONITOR"]["criteria"]  # the DADM sets no number; departments do
 
     ap = client.post(f"/intake/sources/{body['source_version_id']}/approve", json={}, headers=H("admin")).json()
-    assert set(ap["impact"]["systems"]) == {"SYS-A", "SYS-B", "SYS-C", "SYS-D"}
+    assert set(ap["impact"]["systems"]) == {"SYS-A", "SYS-B", "SYS-C"}
     ch = client.post(f"/impact/{ap['impact_run_id']}/reassess", headers=H("reviewer")).json()["changes"]
     got = {(c["system"], c["control"]): (c["from"], c["to"]) for c in ch}
     assert got[("SYS-A", "CTL-NOTICE")] == ("na", "unable")  # notice now applies at level I
@@ -96,9 +96,10 @@ def test_privacy_guard_applied_to_evidence(client):
 
 
 def test_tenant_isolation(client):
-    assert [s["key"] for s in client.get("/systems", headers=H("owner2")).json()] == ["SYS-X"]
-    assert client.get("/systems/SYS-C", headers=H("owner2")).status_code == 404
-    assert client.get("/systems/SYS-X", headers=H("owner")).status_code == 404
+    goc = {s["key"] for s in client.get("/systems", headers=H("goc-auditor")).json()}
+    assert "SYS-CBSA-CRES" in goc and not goc & {"SYS-A", "SYS-B", "SYS-C"}
+    assert client.get("/systems/SYS-C", headers=H("goc-auditor")).status_code == 404
+    assert client.get("/systems/SYS-CBSA-CRES", headers=H("owner")).status_code == 404
 
 
 def test_audit_chain_and_tamper(client):
@@ -129,9 +130,26 @@ def test_register_new_system_from_aia(client):
 
 def test_register_export_and_graph(client):
     ex = client.get("/register/export", headers=H("owner")).json()
-    assert {r["platform_system_id"] for r in ex["records"]} == {"SYS-A", "SYS-B", "SYS-C", "SYS-D"}
+    assert {r["platform_system_id"] for r in ex["records"]} == {"SYS-A", "SYS-B", "SYS-C"}
     assert {"ai_register_id", "name_ai_system_en", "involves_personal_information"} <= set(ex["fields"])
     g = client.get("/graph?evidence=true", headers=H("owner")).json()
     kinds = {n["kind"] for n in g["nodes"]}
     assert kinds == {"framework", "requirement", "control", "system", "evidence"}
     assert any(e.get("state") for e in g["edges"])
+
+
+def test_fairness_threshold_is_a_department_parameter(client):
+    p = client.get("/parameters", headers=H("auditor")).json()["items"]
+    assert [(x["key"], x["value"]) for x in p] == [("fairness.min_ratio", 0.8)] and "29 CFR 1607.4(D)" in p[0]["source"]
+    f = finding(client, "SYS-C", "CTL-BIAS")
+    assert f["state"] == "met" and "department parameter" in f["metric"]["threshold_source"]
+    assert client.post("/parameters", headers=H("reviewer"), json={"key": "fairness.min_ratio", "value": 0.9,
+                       "source": "x"}).status_code == 403
+    assert client.post("/parameters", headers=H("approver"), json={"key": "fairness.min_ratio", "value": 0.9,
+                       "source": ""}).status_code == 422
+    r = client.post("/parameters", headers=H("approver"), json={"key": "fairness.min_ratio", "value": 0.9,
+                    "source": "SSC decision record 2026-12 (test)"})
+    assert r.status_code == 201
+    assert finding(client, "SYS-C", "CTL-BIAS")["state"] == "notmet"  # W06 value 0.84 is under 0.90
+    hist = client.get("/parameters?include_retired=true", headers=H("auditor")).json()["items"]
+    assert [x["status"] for x in hist] == ["retired", "active"]

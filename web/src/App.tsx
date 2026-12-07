@@ -13,7 +13,7 @@ const NAV: [string, string[]][] = [
   ["assurance", ["audit", "trace", "register", "gcregister", "privacy"]],
 ];
 const DEMO_USERS = [["owner", "System owner"], ["reviewer", "Compliance reviewer"], ["admin", "Framework admin"],
-  ["approver", "Approver"], ["auditor", "Auditor"], ["platform", "Platform admin"], ["owner2", "Owner, second tenant"],
+  ["approver", "Approver"], ["auditor", "Auditor"], ["platform", "Platform admin"],
   ["goc-reviewer", "Reviewer, real GC records"], ["goc-auditor", "Auditor, real GC records"], ["goc-admin", "Admin, real GC records"]];
 
 function readHash(): [string, string | undefined] {
