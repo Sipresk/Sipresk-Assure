@@ -1,5 +1,5 @@
 apiVersion: v2
 name: aigov
-description: AI governance platform (pilot chart). Runs the same on premises, in private cloud or in Canadian-hosted cloud.
+description: Sipresk Assure, continuous AI governance and assurance platform (pilot chart). Runs the same on premises, in private cloud or in Canadian-hosted cloud.
 version: 0.5.0
 appVersion: "0.5.0"

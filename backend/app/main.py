@@ -44,7 +44,7 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="AI Governance Platform API", version="0.5.0", lifespan=lifespan,
+app = FastAPI(title="Sipresk Assure API", version="0.5.0", lifespan=lifespan,
               description="TRL 5 build. Tenant-scoped API for registry, assessment, change impact, review and audit.")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 SEED = Path(__file__).resolve().parent.parent / "seed"

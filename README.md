@@ -1,19 +1,19 @@
-# GovTrace: AI governance that keeps up with policy change
+# Sipresk Assure: Continuous AI Governance and Assurance Platform
 
-GovTrace keeps a register of AI systems and checks each one against Government of Canada rules
+Sipresk Assure keeps a register of AI systems and checks each one against Government of Canada rules
 (Directive on Automated Decision-Making, Algorithmic Impact Assessment, Policy on Service and Digital,
-AI Strategy, AI ethics). When a rule, a piece of evidence or a metric changes, GovTrace finds the
+AI Strategy, AI ethics). When a rule, a piece of evidence or a metric changes, Sipresk Assure finds the
 affected systems and reassesses them. Every result is explained, traceable, auditable and reviewed by a person.
 
-Live demo: **https://govtrace.sipresk.ca**. Built by Sipresk for the Shared Services Canada (SSC) AI governance challenge.
+Live demo: **https://assure.sipresk.ca**. Built by Sipresk for the Shared Services Canada (SSC) AI governance challenge.
 
-![GovTrace framework](docs/screenshots/00-framework.png)
+![Sipresk Assure framework](docs/screenshots/00-framework.png)
 
 ## How it works, simply:
 
 1. **Read the rule.** The official TBS text (English and French) is loaded and compared, clause by clause, with the version in force.
 2. **Draft and approve.** A language model drafts each changed requirement with a confidence score. A person approves it.
-3. **Find what is affected.** The governance graph links framework, requirement, control, AI system, evidence and finding, so GovTrace knows exactly which systems and controls a change touches.
+3. **Find what is affected.** The governance graph links framework, requirement, control, AI system, evidence and finding, so Sipresk Assure knows exactly which systems and controls a change touches.
 4. **Reassess.** Only the affected pairs are rechecked. Each finding gives the requirement, the evidence, the result (met, partially met, not met, not applicable, unable to determine) and a confidence score.
 5. **Review and act.** Reviewers validate or change findings. Gaps open tickets with due dates and alerts; overdue tickets escalate; tickets close by themselves when the control passes.
 
@@ -43,7 +43,7 @@ Registered systems, compliance score, open tickets and the latest alerts, includ
 ![Dashboard](docs/screenshots/01-dashboard.png)
 
 ### 2. Frameworks and intake
-Load the official 2025 DADM text; GovTrace compares it with the version in force and drafts each requirement.
+Load the official 2025 DADM text; Sipresk Assure compares it with the version in force and drafts each requirement.
 ![Intake](docs/screenshots/02-intake.png)
 
 ### 3. Change impact
@@ -51,7 +51,7 @@ After approval: 31 changed requirements, 32 affected controls, every affected sy
 ![Change impact](docs/screenshots/03-impact.png)
 
 ### 4. Governance graph
-Frameworks, requirement versions, controls and systems, linked. This is how GovTrace knows what a change touches.
+Frameworks, requirement versions, controls and systems, linked. This is how Sipresk Assure knows what a change touches.
 ![Governance graph](docs/screenshots/04-graph.png)
 
 ### 5. Findings
@@ -79,7 +79,7 @@ From the policy clause to the requirement, control, evidence, finding and histor
 ![Trace](docs/screenshots/10-trace.png)
 
 ### 11. GC AI Register (real data)
-All 412 registered GC AI systems, searchable, with links to the systems GovTrace governs.
+All 412 registered GC AI systems, searchable, with links to the systems Sipresk Assure governs.
 ![GC AI Register](docs/screenshots/11-gc-register.png)
 
 ### 12. Real systems from published AIAs
