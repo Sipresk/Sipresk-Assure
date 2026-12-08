@@ -26,7 +26,8 @@ print(k, m["model"], m["port"], m["gpus"], m.get("vllm_args", ""), sep="|")
 PY
 }
 if [ "$KEY" = list ]; then read_preset list; exit 0; fi
-IFS='|' read -r KEY MODEL PORT GPUS ARGS <<<"$(read_preset "$KEY")"
+LINE=$(read_preset "$KEY") || exit 1
+IFS='|' read -r KEY MODEL PORT GPUS ARGS <<<"$LINE"
 TP=${TP:-$GPUS}
 echo "Serving $KEY ($MODEL) on port $PORT with $TP GPU(s)"
 # shellcheck disable=SC2086
