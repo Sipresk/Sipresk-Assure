@@ -401,8 +401,18 @@ def list_tickets(user: CurrentUser = Depends(get_user), db: Session = Depends(ge
         f = db.get(Finding, t.finding_id)
         out.append({"key": t.key, "external_id": t.external_id, "finding": f.key, "system": f.system.key, "title": t.title,
                     "severity": t.severity, "status": t.status, "assignee": t.assignee, "due": t.due.isoformat(),
-                    "reopen_count": t.reopen_count, "created_at": t.created_at.isoformat()})
+                    "reopen_count": t.reopen_count, "escalation_level": t.escalation_level, "created_at": t.created_at.isoformat()})
     return out
+
+
+@app.post("/tickets/escalate")
+def escalate_tickets(body: dict | None = None, user: CurrentUser = Depends(get_user), db: Session = Depends(get_session)):
+    """Escalate overdue tickets. Run on a schedule (for example hourly); `now` is for tests and replays."""
+    user.require("reassess.run")
+    now = datetime.fromisoformat(body["now"]) if body and body.get("now") else None
+    done = tickets.escalate_overdue(db, user.tenant_id, now)
+    db.commit()
+    return [{"key": t.key, "escalation_level": t.escalation_level, "severity": t.severity, "due": t.due.isoformat()} for t in done]
 
 
 @app.post("/tickets/{key}/resolve")

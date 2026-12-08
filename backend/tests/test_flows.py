@@ -153,3 +153,16 @@ def test_fairness_threshold_is_a_department_parameter(client):
     assert finding(client, "SYS-C", "CTL-BIAS")["state"] == "notmet"  # W06 value 0.84 is under 0.90
     hist = client.get("/parameters?include_retired=true", headers=H("auditor")).json()["items"]
     assert [x["status"] for x in hist] == ["retired", "active"]
+
+
+def test_overdue_ticket_is_escalated(client):
+    client.post("/ingest/SYS-C/metrics", headers=CONNECTOR, json={
+        "kind": "fair", "name": "disparate_impact_ratio", "period": "W07", "value": 0.71})
+    t = next(t for t in client.get("/tickets", headers=H("owner")).json() if t["status"] == "open")
+    from datetime import datetime, timedelta
+    late = (datetime.fromisoformat(t["due"]) + timedelta(days=1)).isoformat()
+    out = client.post("/tickets/escalate", headers=H("admin"), json={"now": late}).json()
+    assert any(x["key"] == t["key"] and x["escalation_level"] == 1 for x in out)
+    # not overdue any more: a second run right away does nothing
+    assert client.post("/tickets/escalate", headers=H("admin"), json={"now": late}).json() == []
+    assert client.post("/tickets/escalate", headers=H("owner"), json={}).status_code == 403

@@ -6,6 +6,8 @@ Rules
 - A finding becomes met or not applicable: close its ticket automatically.
 - An owner marks a ticket resolved: the control is reassessed; if still failing, the ticket re-opens.
 - A reviewer grants an exception: the ticket goes on hold until the exception ends.
+- A ticket passes its due date while still open: it is escalated (severity raised, new due date,
+  alert to the approver role and the department channel). Each further miss escalates again.
 """
 from __future__ import annotations
 
@@ -88,3 +90,32 @@ def hold_for_exception(db: Session, f: Finding, until: datetime) -> None:
     if t:
         t.status, t.due = "on_hold", until
         audit.append(db, f.tenant_id, "Platform", "System process", "Ticket on hold", t.key, f"Exception until {until.date()}")
+
+
+ESCALATE_TO = {1: "Approver", 2: "Department AI governance lead"}
+
+
+def escalate_overdue(db: Session, tenant_id: int, now: datetime | None = None) -> list[Ticket]:
+    """Escalate open tickets past their due date (active governance control, Amendment 001)."""
+    s = get_settings()
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    out = []
+    for t in db.scalars(select(Ticket).where(Ticket.tenant_id == tenant_id, Ticket.status == "open")):
+        due = t.due if t.due.tzinfo else t.due.replace(tzinfo=timezone.utc)
+        if due >= now:
+            continue
+        t.escalation_level += 1
+        t.severity = "High"
+        t.due = now + timedelta(days=s.sla_days_high)
+        to = ESCALATE_TO.get(t.escalation_level, ESCALATE_TO[2])
+        f = db.get(Finding, t.finding_id)
+        audit.append(db, tenant_id, "Platform", "System process", "Ticket escalated", t.key,
+                     f"Overdue; level {t.escalation_level}; escalated to {to}")
+        alert(db, tenant_id, "High",
+              f"Overdue: {f.system.key} ticket {t.key} ({t.title}) escalated to {to}, level {t.escalation_level}. New due {t.due.date()}.",
+              f"En retard : billet {t.key} de {f.system.key} ({t.title}) transmis à {to}, niveau {t.escalation_level}. "
+              f"Nouvelle échéance {t.due.date()}.")
+        out.append(t)
+    return out
