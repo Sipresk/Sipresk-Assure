@@ -215,4 +215,4 @@ Every prompt passes through the privacy guard first. See `docs/privacy-guard.md`
 
 ## Licence
 
-To be decided by the project team.
+MIT. See [LICENSE](LICENSE).
