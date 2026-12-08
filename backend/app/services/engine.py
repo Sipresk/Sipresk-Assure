@@ -25,7 +25,7 @@ BASE_CERTAINTY = {"met": 0.90, "partial": 0.82, "notmet": 0.85, "unable": 0.48}
 def gateway_for(tenant_key: str) -> LLMGateway:
     s = get_settings()
     terms = [t.strip() for t in s.privacy_sensitive_terms.split(",") if t.strip()]
-    guard = PrivacyGuard(s.privacy_hmac_key, tenant_key, terms, s.llm_max_classification, s.privacy_block_on_residual)
+    guard = PrivacyGuard(s.privacy_hmac_key, tenant_key, terms, _max_class(s), s.privacy_block_on_residual)
     return LLMGateway(guard, s)
 
 
@@ -198,3 +198,13 @@ def needs_review(f: Finding) -> bool:
     s = get_settings()
     return (not f.retired and not f.reviewed
             and (f.confidence < s.review_confidence_threshold or f.state in ("partial", "notmet", "unable")))
+
+
+def _max_class(s) -> str:
+    if s.llm_mode == "mock":
+        return s.llm_max_classification
+    from ..llm import models
+    try:
+        return models.max_classification(s)
+    except ValueError:
+        return s.llm_max_classification

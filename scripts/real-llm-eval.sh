@@ -20,18 +20,18 @@ for KEY in "${KEYS[@]}"; do
 import sys, yaml
 d = yaml.safe_load(open(sys.argv[1])); k = d["default"] if sys.argv[2] == "default" else sys.argv[2]
 m = d["models"].get(k) or sys.exit(f"Unknown model {k}. Choices: {', '.join(d['models'])}")
-print(k, m["model"], m["port"], m["gpus"], "", sep="|")
+print(k, m["model"], "hosted" if m.get("hosted") else m["port"], m.get("gpus"), "", sep="|")
 PY
 )"
   URL="http://localhost:$PORT/v1"
   STARTED=""
-  if ! curl -sf "$URL/models" >/dev/null; then
+  if [ "$PORT" = hosted ]; then echo "== $KEY is a hosted API; make sure its API key is set"; elif ! curl -sf "$URL/models" >/dev/null; then
     echo "== Starting $KEY ($MODEL)"
     "$ROOT/scripts/serve-model.sh" "$KEY" >"$ROOT/vllm-$KEY.log" 2>&1 &
     STARTED=$!
     for _ in $(seq 1 240); do curl -sf "$URL/models" >/dev/null && break; sleep 5; done
   fi
-  if ! curl -sf "$URL/models" >/dev/null; then echo "$KEY did not start; see vllm-$KEY.log"; [ -n "$STARTED" ] && kill "$STARTED"; continue; fi
+  if [ "$PORT" != hosted ] && ! curl -sf "$URL/models" >/dev/null; then echo "$KEY did not start; see vllm-$KEY.log"; [ -n "$STARTED" ] && kill "$STARTED"; continue; fi
 
   cd "$ROOT/backend"
   echo "== $KEY: quick check"

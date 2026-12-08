@@ -1,6 +1,7 @@
 """Model choice. Presets live in backend/llm-models.yaml; the platform admin picks one at run time."""
 from __future__ import annotations
 
+import os
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -32,8 +33,23 @@ def resolve(key: str) -> dict:
     p = presets()["models"].get(key)
     if not p:
         raise ValueError(f"Unknown model {key}. Choose one of: {', '.join(keys())}")
+    if p.get("base_url"):  # hosted API
+        model = os.environ.get(p.get("model_env", ""), "") or p["model"]
+        return {"key": key, **p, "model": model, "gpus": None, "gated": None}
     host = s.llm_host.rstrip("/")
     return {"key": key, **p, "base_url": f"{host}:{p['port']}/v1"}
+
+
+def api_key(m: dict) -> str:
+    """Hosted presets read their key from their own environment variable; local ones use AIGOV_LLM_API_KEY."""
+    env = m.get("api_key_env")
+    return os.environ.get(env, "") if env else get_settings().llm_api_key
+
+
+def max_classification(settings) -> str:
+    """A hosted API may get a lower ceiling than the department's own servers."""
+    m = active_info(settings)
+    return m.get("max_classification") or settings.llm_max_classification
 
 
 def _stored() -> str | None:
@@ -76,6 +92,8 @@ def select(db, key: str, who: str) -> dict:
 
 
 def reachable(m: dict, timeout: float = 1.5) -> bool:
+    if m.get("hosted"):
+        return bool(api_key(m))  # do not call a paid API just to check; a key must be set
     try:
         r = httpx.get(f"{m['base_url']}/models", timeout=timeout)
         return r.status_code == 200 and any(x.get("id") == m["model"] for x in r.json().get("data", []))
@@ -89,3 +107,11 @@ def active(settings) -> tuple[str, str]:
         return settings.llm_model, settings.llm_base_url
     m = resolve(settings.llm_preset) if settings.llm_preset else current()
     return m["model"], m["base_url"]
+
+
+def active_info(settings) -> dict:
+    """Everything a gateway needs: model, base URL, key, JSON mode, hosted flag."""
+    if settings.llm_preset == "custom":
+        return {"model": settings.llm_model, "base_url": settings.llm_base_url, "api_key": settings.llm_api_key, "json_mode": True}
+    m = resolve(settings.llm_preset) if settings.llm_preset else current()
+    return {**m, "api_key": api_key(m), "json_mode": m.get("json_mode", True)}

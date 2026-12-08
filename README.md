@@ -81,6 +81,11 @@ The model is a choice, not fixed. Presets are in `backend/llm-models.yaml` (defa
 | `qwen14b` | Qwen2.5 14B Instruct | 1 (40 GB+) |
 | `qwen32b` | Qwen2.5 32B Instruct | 2 |
 | `llama70b` | Llama 3.1 70B Instruct, AWQ 4-bit | 2 (80 GB) |
+| `openai` | OpenAI API (hosted; `OPENAI_API_KEY`, model via `AIGOV_OPENAI_MODEL`) | none |
+| `claude` | Anthropic Claude API (hosted; `ANTHROPIC_API_KEY`, model via `AIGOV_ANTHROPIC_MODEL`) | none |
+
+Hosted APIs are optional and send (sanitized) text outside your network. The privacy guard still runs first,
+and hosted presets only accept text up to UNCLASSIFIED. Check your department's policy before choosing one.
 
 ```bash
 scripts/serve-model.sh list            # the choices

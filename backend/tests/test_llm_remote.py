@@ -70,3 +70,14 @@ def test_model_choice(client):
     assert models.active(Settings(llm_mode="remote"))[1].endswith(":8003/v1")
     assert any(e["action"] == "AI model changed" for e in client.get("/audit", headers=H("auditor")).json())
     client.post("/llm", json={"model": "8b"}, headers=H("platform"))
+
+
+def test_hosted_presets_resolve(monkeypatch):
+    from app.llm import models
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k-test")
+    monkeypatch.setenv("AIGOV_OPENAI_MODEL", "gpt-x")
+    c = models.resolve("claude")
+    assert c["hosted"] and c["base_url"].startswith("https://api.anthropic.com") and models.api_key(c) == "k-test"
+    assert models.reachable(c) is True
+    o = models.resolve("openai")
+    assert o["model"] == "gpt-x" and o["max_classification"] == "UNCLASSIFIED"

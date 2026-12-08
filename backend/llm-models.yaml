@@ -44,3 +44,25 @@ models:
     gated: true
     vllm_args: "--max-model-len 8192 --quantization awq"
     note: Strongest option here. Two 80 GB GPUs, or four smaller ones.
+  # ---- Hosted APIs (optional). Data leaves your network, so these are off unless the platform
+  # admin picks one. The privacy guard still removes personal data first, and text marked above
+  # max_classification is blocked. Check your department's policy before using them.
+  openai:
+    name: OpenAI API (hosted)
+    model: gpt-4.1               # override with AIGOV_OPENAI_MODEL
+    model_env: AIGOV_OPENAI_MODEL
+    base_url: https://api.openai.com/v1
+    api_key_env: OPENAI_API_KEY
+    hosted: true
+    max_classification: UNCLASSIFIED
+    note: Hosted by OpenAI, outside Canada unless your contract says otherwise. Needs OPENAI_API_KEY.
+  claude:
+    name: Anthropic Claude API (hosted)
+    model: claude-sonnet-5-5     # override with AIGOV_ANTHROPIC_MODEL
+    model_env: AIGOV_ANTHROPIC_MODEL
+    base_url: https://api.anthropic.com/v1   # Anthropic's OpenAI-compatible endpoint
+    api_key_env: ANTHROPIC_API_KEY
+    hosted: true
+    json_mode: false             # the JSON object is read from the answer text instead
+    max_classification: UNCLASSIFIED
+    note: Hosted by Anthropic. Needs ANTHROPIC_API_KEY.

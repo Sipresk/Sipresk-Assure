@@ -14,11 +14,14 @@ d = yaml.safe_load(open(sys.argv[1]))
 k = d["default"] if sys.argv[2] == "default" else sys.argv[2]
 if sys.argv[2] == "list":
     for key, m in d["models"].items():
-        print(f"{key:10} {m['model']:42} port {m['port']}  gpus {m['gpus']}{'  (default)' if key == d['default'] else ''}  {m['note']}")
+        where = "hosted API" if m.get("hosted") else f"port {m['port']}  gpus {m['gpus']}"
+        print(f"{key:10} {m['model']:42} {where}{'  (default)' if key == d['default'] else ''}  {m['note']}")
     sys.exit(0)
 m = d["models"].get(k)
 if not m:
     sys.exit(f"Unknown model {k}. Choices: {', '.join(d['models'])}")
+if m.get("hosted"):
+    sys.exit(f"{k} is a hosted API; nothing to serve. Set {m['api_key_env']} and pick it in the web app.")
 print(k, m["model"], m["port"], m["gpus"], m.get("vllm_args", ""), sep="|")
 PY
 }

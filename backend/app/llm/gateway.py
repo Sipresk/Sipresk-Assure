@@ -87,9 +87,12 @@ class LLMGateway:
         self.s = settings or get_settings()
         self.guard = guard
         self.client = client  # tests pass an httpx.Client with a mock transport
+        self.api_key, self.json_mode = self.s.llm_api_key, True
         if model is None:
             from . import models
-            model, base_url = models.active(self.s)
+            info = models.active_info(self.s)
+            model, base_url = info["model"], info["base_url"]
+            self.api_key, self.json_mode = info["api_key"] or self.s.llm_api_key, info["json_mode"]
         self.model, self.base_url = model, base_url or self.s.llm_base_url
 
     # ---- public tasks -------------------------------------------------
@@ -140,10 +143,11 @@ class LLMGateway:
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
             "temperature": 0.0 if i == 0 else self.s.llm_temperature,
-            "response_format": {"type": "json_object"},
         }
+        if self.json_mode:
+            payload["response_format"] = {"type": "json_object"}
         url = f"{self.base_url.rstrip('/')}/chat/completions"
-        headers = {"Authorization": f"Bearer {self.s.llm_api_key}"}
+        headers = {"Authorization": f"Bearer {self.api_key}"}
         last: Exception | None = None
         for _ in range(1 + max(0, self.s.llm_retries)):
             try:
