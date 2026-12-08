@@ -62,7 +62,7 @@ export default function App() {
     <Ctx.Provider value={{ lang, me, go, tick, refresh }}>
       <div className="app">
         <aside>
-          <div className="brand">AI Governance</div>
+          <div className="brand">GovTrace</div>
           <div className="sub">{lang === "fr" ? me.tenant.name_fr : me.tenant.name_en}</div>
           <nav aria-label="Main">
             {NAV.map(([g, items]) => (
