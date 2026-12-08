@@ -9,7 +9,7 @@ Live demo: **https://govtrace.sipresk.ca**. Built by Sipresk for the Shared Serv
 
 ![GovTrace framework](docs/screenshots/00-framework.png)
 
-## How it works, in one minute
+## How it works, simply:
 
 1. **Read the rule.** The official TBS text (English and French) is loaded and compared, clause by clause, with the version in force.
 2. **Draft and approve.** A language model drafts each changed requirement with a confidence score. A person approves it.
