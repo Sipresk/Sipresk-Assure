@@ -1,0 +1,17 @@
+# systemd unit: runs the Sipresk Assure website (web app + API) on 127.0.0.1:8000.
+# Copy to /etc/systemd/system/, edit User and the paths, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now assure-web
+[Unit]
+Description=Sipresk Assure website
+After=network-online.target
+
+[Service]
+User=assure
+WorkingDirectory=/opt/sipresk-assure/backend
+Environment=AIGOV_DATABASE_URL=sqlite:////opt/sipresk-assure/data/assure.db
+Environment=AIGOV_LLM_MODE=mock
+ExecStart=/opt/sipresk-assure/.venv/bin/uvicorn app.serve:site --host 127.0.0.1 --port 8000 --workers 1
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

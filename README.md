@@ -213,6 +213,11 @@ Every prompt passes through the privacy guard first. See `docs/privacy-guard.md`
 8. **Escalation.** As `admin`, call `POST /tickets/escalate` (or schedule it hourly). Open tickets
    past their due date are raised to High, given a new due date, and an alert goes to the approver.
 
+## Host the demo (Cloudflare, free)
+
+One process serves the web app and the API (`uvicorn app.serve:site`), and a free Cloudflare Tunnel
+puts it at https://assure.sipresk.ca. Step by step: [deploy/cloudflare/README.md](deploy/cloudflare/README.md).
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
