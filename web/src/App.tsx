@@ -23,6 +23,10 @@ function readHash(): [string, string | undefined] {
   return [v || "dashboard", arg];
 }
 
+// Bump when a brand file changes: the query makes it a new URL at any CDN.
+const BRAND_V = "2";
+const brand = (f: string) => `/brand/${f}?v=${BRAND_V}`;
+
 function initials(name: string) {
   const parts = String(name || "").trim().split(/[\s@._-]+/).filter(Boolean);
   if (!parts.length) return "?";
@@ -97,8 +101,8 @@ export default function App() {
       <div className="boot">
         <div className="inner">
           <picture>
-            <source srcSet="/brand/wordmark-dark.png" media="(prefers-color-scheme: dark)" />
-            <img src="/brand/wordmark-light.png" alt="Sipresk" className="boot-mark" />
+            <source srcSet={brand("wordmark-dark.png")} media="(prefers-color-scheme: dark)" />
+            <img src={brand("wordmark-light.png")} alt="Sipresk" className="boot-mark" />
           </picture>
           <Loading error={err && `Cannot reach the API: ${err}`} />
         </div>
@@ -134,7 +138,7 @@ export default function App() {
       <div className="app">
         <aside>
           <div className="brandbox">
-            <img src="/brand/wordmark-dark.png" alt="Sipresk" width={136} />
+            <img src={brand("wordmark-dark.png")} alt="Sipresk" width={136} />
             <div className="product">Assure</div>
             <div className="tenant">{tenant}</div>
           </div>

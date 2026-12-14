@@ -43,5 +43,9 @@ if DIST.is_dir():
             return FileResponse(index)
         f = (DIST / path).resolve()
         if f.is_file() and f.is_relative_to(DIST.resolve()):
-            return FileResponse(f)
-        return FileResponse(index)
+            # Long-lived files get a long cache; the SPA shell below must never be cached as
+            # another path, or a CDN can pin index.html to an asset URL that 404'd once.
+            return FileResponse(f, headers={"Cache-Control": "public, max-age=604800"})
+        # Not a file: this is a client-side route, so serve the shell and tell caches not to
+        # keep it under this path.
+        return FileResponse(index, headers={"Cache-Control": "no-store"})
