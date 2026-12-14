@@ -49,9 +49,54 @@ Cloudflare creates the DNS record. Open https://assure.sipresk.ca.
   the evaluators' email addresses (one-time code by email).
 - Real model: set `AIGOV_LLM_MODE` and the model settings in the service file (see the main README).
 
+## Going back to a previous version
+
+Every deployment first saves the built site, the database, the environment file and the service
+unit into `/opt/sipresk-assure/backups`, named by a timestamp.
+
+```bash
+cd /opt/sipresk-assure/deploy/cloudflare
+./rollback.sh --list           # the versions you can return to
+./rollback.sh                  # the most recent one
+./rollback.sh 20261214-222327  # a specific one
+```
+
+A rollback saves the current state first, so it can itself be undone; the script prints the
+command. Keep the backups directory out of the repository and off any public share: it holds
+the demo database and the environment file.
+
 ## Update to a new version
 
 ```bash
-cd /opt/sipresk-assure && git pull && (cd web && npm ci && npm run build) && .venv/bin/pip install -e backend
+cd /opt/sipresk-assure
+STAMP=$(date +%Y%m%d-%H%M%S)                      # save the version now live
+mkdir -p backups && git rev-parse HEAD > backups/$STAMP.commit
+tar czf backups/$STAMP-dist.tgz -C web dist
+cp data/assure.db backups/$STAMP-assure.db
+sudo cp /etc/sipresk-assure/llm.env backups/$STAMP-llm.env
+sudo cp /etc/systemd/system/assure-web.service backups/$STAMP-assure-web.service
+echo $STAMP > backups/LATEST
+
+git stash push deploy/cloudflare/assure-web.service   # this machine sets its own User=
+git pull --ff-only origin V1.1 && git stash pop
+(cd web && npm ci && npm run build) && .venv/bin/pip install -e backend
 sudo systemctl restart assure-web
 ```
+
+Do not copy `deploy/cloudflare/assure-web.service` over `/etc/systemd/system/` during an update.
+The installed unit is edited for this machine (its user, and `EnvironmentFile`); overwriting it
+drops the model settings and the demo password, and the site comes back on the mock model.
+
+### The public demo's read-only mode
+
+`/etc/sipresk-assure/llm.env` also carries:
+
+```
+AIGOV_DEMO_WRITE_PASSWORD=...        # empty or absent: every role is open, as before
+AIGOV_DEMO_CONTACT_EMAIL=info@sipresk.ca
+```
+
+With a password set, the site opens as the auditor, who can read everything and change nothing.
+Any other role needs the password, checked on every request in `get_user` — not only in the web
+app, because in `dev` auth mode the browser chooses the role it claims. It keeps visitors from
+editing a public demo; it is not a replacement for real sign-in. Use Cloudflare Access for that.
