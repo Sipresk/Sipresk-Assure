@@ -1,6 +1,7 @@
 """Authentication and role-based access control (FR-16, NFR-03)."""
 from __future__ import annotations
 
+import secrets
 from dataclasses import dataclass
 
 import jwt
@@ -76,6 +77,7 @@ def get_user(
     db: Session = Depends(get_session),
     x_user: str | None = Header(default=None),
     authorization: str | None = Header(default=None),
+    x_demo_password: str | None = Header(default=None),
 ) -> CurrentUser:
     s = get_settings()
     if s.auth_mode == "oidc":
@@ -106,5 +108,11 @@ def get_user(
     u = db.scalar(select(User).where(User.username == x_user))
     if not u:
         raise HTTPException(401, f"Unknown user {x_user}.")
+    # Public demo: the read-only role is open; every other role needs the password. The check is
+    # here, not only in the web app, because the browser chooses which role it claims.
+    if s.demo_write_password and u.role != s.demo_readonly_role:
+        if not x_demo_password or not secrets.compare_digest(x_demo_password, s.demo_write_password):
+            raise HTTPException(401, f"A password is required to use the {ROLE_NAMES.get(u.role, u.role)} role. "
+                                     f"Write access to the demo is given on request: {s.demo_contact_email}.")
     t = db.get(Tenant, u.tenant_id)
     return CurrentUser(u.id, u.username, u.display_name, u.role, t.id, t.key, u.language)

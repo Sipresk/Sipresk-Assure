@@ -296,3 +296,32 @@ dd { margin: 0 0 7px; }
   background: var(--surface); border: 1px dashed var(--line); border-radius: var(--r-lg);
   padding: 30px 22px; text-align: center; color: var(--muted); font-size: 13.5px; margin: 12px 0;
 }
+
+/* ---------- demo access dialog ---------- */
+.modal-wrap {
+  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px;
+  background: rgba(8, 16, 30, .55); backdrop-filter: blur(2px);
+  animation: fade .14s ease-out;
+}
+.modal {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+  box-shadow: var(--sh-3); padding: 20px 22px; width: min(460px, 100%);
+  display: grid; gap: 13px; animation: pop .16s ease-out;
+}
+.modal h2 {
+  margin: 0; font-size: 16px; text-transform: none; letter-spacing: -.01em;
+  color: var(--ink); font-weight: 650;
+}
+.modal p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.55; }
+.modal label { display: grid; gap: 5px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.modal .err { font-size: 13px; padding: 9px 11px; margin: 0; }
+@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.99) } to { opacity: 1; transform: none } }
+
+/* read-only notice in the top bar */
+.ro {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500;
+  color: var(--accent-ink); background: var(--accent-soft);
+  border: 1px solid var(--accent-line); border-radius: 20px; padding: 3px 10px;
+}
+.ro::before { content: "\1F441"; font-size: 11px; }

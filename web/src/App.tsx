@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, currentUser, setCurrentUser } from "./api";
+import { api, currentUser, demoPassword, post, READONLY_USER, setCurrentUser, setDemoPassword } from "./api";
 import { Lang, t } from "./i18n";
 import { Ctx, Loading } from "./ui";
 import { Dashboard, Findings, Review, SystemDetail, Systems } from "./pages/core";
@@ -12,9 +12,11 @@ const NAV: [string, string[]][] = [
   ["operations", ["monitoring", "impact", "tickets"]],
   ["assurance", ["audit", "trace", "register", "gcregister", "privacy", "aimodel"]],
 ];
-const DEMO_USERS = [["owner", "System owner"], ["reviewer", "Compliance reviewer"], ["admin", "Framework admin"],
-  ["approver", "Approver"], ["auditor", "Auditor"], ["platform", "Platform admin"],
+const DEMO_USERS = [["auditor", "Auditor — read only"], ["owner", "System owner"], ["reviewer", "Compliance reviewer"],
+  ["admin", "Framework admin"], ["approver", "Approver"], ["platform", "Platform admin"],
   ["goc-reviewer", "Reviewer, real GC records"], ["goc-auditor", "Auditor, real GC records"], ["goc-admin", "Admin, real GC records"]];
+// Roles that only read. Everything else needs the demo password.
+const READONLY_USERS = new Set([READONLY_USER, "goc-auditor"]);
 
 function readHash(): [string, string | undefined] {
   const [v, arg] = location.hash.slice(1).split("-SEP-");
@@ -34,14 +36,42 @@ export default function App() {
   const [err, setErr] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [user, setUser] = useState(currentUser());
+  const [gate, setGate] = useState<{ want: string } | null>(null);
+  const [pw, setPw] = useState("");
+  const [pwErr, setPwErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [contact, setContact] = useState("info@sipresk.ca");
+  const [gateOn, setGateOn] = useState(false);
 
   useEffect(() => { api("/me").then((m) => { setMe(m); setLang(m.language === "fr" ? "fr" : "en"); setErr(null); }).catch((e) => setErr(e.message)); }, [user]);
+  useEffect(() => { api("/health").then((h: any) => { setGateOn(!!h.demo_gate); if (h.demo_contact) setContact(h.demo_contact); }).catch(() => {}); }, []);
+
   useEffect(() => { const h = () => setRoute(readHash()); addEventListener("hashchange", h); return () => removeEventListener("hashchange", h); }, []);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => { document.title = `${t(view === "system" ? "systems" : view, lang)} · Sipresk Assure`; }, [view, lang]);
 
   const go = (v: string, a?: string) => { location.hash = a ? `${v}-SEP-${a}` : v; };
   const refresh = () => setTick((x) => x + 1);
+
+  // Switching role: read-only roles are open; the rest need the password once per tab.
+  const chooseUser = (u: string) => {
+    if (u === user) return;
+    if (!gateOn || READONLY_USERS.has(u) || demoPassword()) { setCurrentUser(u); setUser(u); refresh(); return; }
+    setPw(""); setPwErr(null); setGate({ want: u });
+  };
+  const submitGate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!gate) return;
+    setBusy(true); setPwErr(null);
+    try {
+      setDemoPassword(pw);
+      await post("/demo-unlock", { password: pw });
+      setCurrentUser(gate.want); setUser(gate.want); setGate(null); setPw(""); refresh();
+    } catch (ex: any) {
+      setDemoPassword("");
+      setPwErr(ex.message || "That password is not right.");
+    } finally { setBusy(false); }
+  };
 
   if (!me) {
     return (
@@ -104,8 +134,8 @@ export default function App() {
         <div className="main">
           <header className="top">
             <label htmlFor="user">{t("signedInAs", lang)}
-              <select id="user" value={user} onChange={(e) => { setCurrentUser(e.target.value); setUser(e.target.value); refresh(); }}>
-                {DEMO_USERS.map(([u, r]) => <option key={u} value={u}>{u} ({r})</option>)}
+              <select id="user" value={user} onChange={(e) => chooseUser(e.target.value)}>
+                {DEMO_USERS.map(([u, r]) => <option key={u} value={u}>{u} ({r}){gateOn && !READONLY_USERS.has(u) ? " \u2014 password" : ""}</option>)}
               </select>
             </label>
             <div className="who">
@@ -115,6 +145,7 @@ export default function App() {
                 <span className="rl">{me.role_name}</span>
               </span>
             </div>
+            {gateOn && READONLY_USERS.has(user) && <span className="ro" title={`Write access: contact ${contact}`}>Read only</span>}
             <span className="spacer" />
             <button onClick={() => setLang(lang === "en" ? "fr" : "en")} aria-label="Switch language">{lang === "en" ? "Français" : "English"}</button>
             <button onClick={refresh}>{t("refresh", lang)}</button>
@@ -122,6 +153,31 @@ export default function App() {
           <main className="view">{page}</main>
         </div>
       </div>
+
+      {gate && (
+        <div className="modal-wrap" role="dialog" aria-modal="true" aria-labelledby="gate-title"
+          onKeyDown={(e) => { if (e.key === "Escape") { setGate(null); setPwErr(null); } }}>
+          <form className="modal" onSubmit={submitGate}>
+            <h2 id="gate-title">Write access needs a password</h2>
+            <p>
+              The demo opens as <b>Auditor</b>, which can read everything. To try the roles that
+              change data — registering a system, submitting evidence, reviewing findings — ask for
+              the demo password at <a href={`mailto:${contact}`}>{contact}</a>.
+            </p>
+            <label htmlFor="gate-pw">Demo password
+              <input id="gate-pw" type="password" autoFocus value={pw} autoComplete="current-password"
+                onChange={(e) => { setPw(e.target.value); setPwErr(null); }} />
+            </label>
+            {pwErr && <p className="err">{pwErr}</p>}
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button type="button" onClick={() => { setGate(null); setPwErr(null); }}>Stay read-only</button>
+              <button className="primary" type="submit" disabled={busy || !pw}>
+                {busy ? "Checking…" : `Continue as ${gate.want}`}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </Ctx.Provider>
   );
 }

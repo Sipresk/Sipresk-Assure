@@ -68,7 +68,30 @@ def _finding(db: Session, user: CurrentUser, key: str) -> Finding:
 @app.get("/health")
 def health():
     s = get_settings()
-    return {"status": "ok", "llm_mode": s.llm_mode, "auth_mode": s.auth_mode, "residency": s.data_residency_region}
+    return {"status": "ok", "llm_mode": s.llm_mode, "auth_mode": s.auth_mode, "residency": s.data_residency_region,
+            "demo_gate": bool(s.demo_write_password), "demo_readonly_role": s.demo_readonly_role,
+            "demo_contact": s.demo_contact_email}
+
+
+class DemoUnlockIn(BaseModel):
+    password: str = Field(description="The demo write password")
+
+
+@app.post("/demo-unlock")
+def demo_unlock(body: DemoUnlockIn):
+    """Check the demo password so the web app can tell the visitor before it switches role.
+
+    Every request is checked again in get_user, so this endpoint only decides what the
+    interface shows; it does not by itself grant anything.
+    """
+    import secrets as _secrets
+    s = get_settings()
+    if not s.demo_write_password:
+        return {"ok": True, "note": "No password is set on this server."}
+    if not _secrets.compare_digest(body.password, s.demo_write_password):
+        raise HTTPException(401, f"That password is not right. To get write access to the demo, "
+                                 f"contact {s.demo_contact_email}.")
+    return {"ok": True}
 
 
 @app.get("/me")

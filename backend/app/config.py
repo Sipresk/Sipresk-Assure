@@ -12,6 +12,12 @@ class Settings(BaseSettings):
 
     # Authentication. "dev" trusts the X-User header (local use only). "oidc" validates bearer JWTs.
     auth_mode: str = "dev"
+    # Public demo: in "dev" mode every role but demo_readonly_role needs this password, sent as
+    # the X-Demo-Password header. Empty disables the check (any role, as before). This keeps a
+    # public demo read-only for visitors; it is not a substitute for real authentication.
+    demo_write_password: str = ""
+    demo_readonly_role: str = "auditor"
+    demo_contact_email: str = "info@sipresk.ca"
     oidc_issuer: str = ""
     oidc_audience: str = ""
     oidc_jwks_url: str = ""
