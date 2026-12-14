@@ -22,6 +22,30 @@ export function Pill({ s }: { s: string }) {
   return <span className={`st ${s}`}>{t(s, lang)}</span>;
 }
 
+export function PageHead({ title, desc, crumb, children }:
+  { title: string; desc?: string; crumb?: { label: string; onClick: () => void }; children?: any }) {
+  return (
+    <div className="phead">
+      {crumb && (
+        <div className="crumb">
+          <a href="#" onClick={(e) => { e.preventDefault(); crumb.onClick(); }}>&larr; {crumb.label}</a>
+        </div>
+      )}
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
+        <div style={{ minWidth: 0 }}>
+          <h1>{title}</h1>
+          {desc && <p>{desc}</p>}
+        </div>
+        {children && <div className="row">{children}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function Empty({ children }: { children: any }) {
+  return <div className="empty">{children}</div>;
+}
+
 export function Loading({ error }: { error?: string | null }) {
   const lang = useContext(Ctx)?.lang ?? "en";
   return error ? <p className="err">{error}</p> : <p className="muted">{t("loading", lang)}</p>;

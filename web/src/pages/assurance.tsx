@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { api, post } from "../api";
 import { t } from "../i18n";
-import { Loading, Msg, Pill, useAction, useApi, useApp } from "../ui";
+import { Loading, Msg, PageHead, Pill, useAction, useApi, useApp } from "../ui";
 
 export function Audit() {
   const { lang, me } = useApp();
@@ -10,7 +10,7 @@ export function Audit() {
   if (!me.permissions.includes("audit.read")) return <><h1>{t("audit", lang)}</h1><p className="locked">Your role cannot read the audit log.</p></>;
   return (
     <>
-      <h1>{t("audit", lang)}</h1>
+      <PageHead title={t("audit", lang)} desc={t("auditDesc", lang)} />
       <p className="muted">Append-only. Each entry stores the SHA-256 hash of the entry before it.</p>
       <button className="primary" onClick={() => api("/audit/verify").then(setOut)}>Verify chain</button>
       {out && <p>{out.intact ? <span className="st met">Chain intact: {out.checked} entries</span> : <span className="st notmet">Chain broken at entry {out.broken_at}</span>}</p>}
@@ -31,7 +31,7 @@ export function Trace({ id }: { id?: string }) {
   const tr = useApi(key ? `/findings/${key}/trace` : null, [key]);
   return (
     <>
-      <h1>{t("trace", lang)}</h1>
+      <PageHead title={t("trace", lang)} desc={t("traceDesc", lang)} />
       <label htmlFor="tsel" className="note">Finding <select id="tsel" value={key ?? ""} onChange={(e) => setSel(e.target.value)}>
         {list.data?.map((f) => <option key={f.key} value={f.key}>{f.key} · {f.system} · {f.control} · {t(f.state, lang)}</option>)}</select></label>
       {tr.data ? (() => { const d: any = tr.data; return (
@@ -83,7 +83,7 @@ export function Graph() {
   }, [sel, layout]);
   return (
     <>
-      <h1>{t("graph", lang)}</h1>
+      <PageHead title={t("graph", lang)} desc={t("graphDesc", lang)} />
       <div className="row">
         <label htmlFor="gs" className="note">System <select id="gs" value={opt.system} onChange={(e) => { setSel(null); setOpt({ ...opt, system: e.target.value }); }}>
           <option value="">All</option>{systems.data?.map((s) => <option key={s.key} value={s.key}>{s.key}</option>)}</select></label>
@@ -117,7 +117,7 @@ export function Register() {
   const json = JSON.stringify((data as any).records, null, 2);
   return (
     <>
-      <h1>{t("register", lang)}</h1>
+      <PageHead title={t("register", lang)} desc={t("registerDesc", lang)} />
       <p className="muted">Only approved, publishable fields, using the column names of the published GC AI Register. Values already in the register are kept; the platform fills the gaps.</p>
       <button className="primary" onClick={() => navigator.clipboard.writeText(json).then(() => setMsg("Copied."), () => setMsg("Copy was blocked; select the text instead."))}>Copy JSON</button>
       <Msg msg={msg} />
@@ -134,7 +134,7 @@ export function Privacy() {
   if (!me.permissions.includes("privacy.preview")) return <><h1>{t("privacy", lang)}</h1><p className="locked">Only a framework or platform admin can use the preview.</p></>;
   return (
     <>
-      <h1>{t("privacy", lang)}</h1>
+      <PageHead title={t("privacy", lang)} desc={t("privacyDesc", lang)} />
       <p className="muted">Shows exactly what the LLM would receive. Each value becomes a keyed HMAC-SHA256 token; values never leave the platform.</p>
       <label htmlFor="ptext" className="note">Text</label>
       <textarea id="ptext" rows={5} value={text} onChange={(e) => setText(e.target.value)} />
@@ -156,7 +156,7 @@ export function GcRegister() {
   const list = useApi<any>(`/gc-register?limit=100&q=${encodeURIComponent(q)}&screening=${encodeURIComponent(scr)}`);
   return (
     <>
-      <h1>{t("gcregister", lang)}</h1>
+      <PageHead title={t("gcregister", lang)} desc={t("gcregisterDesc", lang)} />
       <p className="muted">Real data: {sum.data?.source}. Read-only and the same for every department. The screening hint is a first sort, not a scope decision.</p>
       {sum.data && <div className="tiles">
         <div className="tile"><b>{sum.data.total}</b><span>Registered systems</span></div>
@@ -192,7 +192,7 @@ export function AiModel() {
   const admin = me.permissions.includes("settings.manage");
   return (
     <>
-      <h1>{t("aimodel", lang)}</h1>
+      <PageHead title={t("aimodel", lang)} desc={t("aimodelDesc", lang)} />
       <p className="muted">The model that drafts requirements and judges evidence. Every finding records the model that produced it. Each model runs on its own vLLM server in Canada. Start one with <code>scripts/serve-model.sh &lt;key&gt;</code>.</p>
       {d.data ? <>
         <p>Mode: <b>{d.data.mode}</b>{d.data.mode === "mock" && " (offline rules; the choice below applies when the server runs with AIGOV_LLM_MODE=remote)"}.

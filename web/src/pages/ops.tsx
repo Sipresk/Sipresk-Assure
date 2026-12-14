@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { post } from "../api";
 import { t } from "../i18n";
-import { Loading, Msg, Pill, useAction, useApi, useApp } from "../ui";
+import { Empty, Loading, Msg, PageHead, Pill, useAction, useApi, useApp } from "../ui";
 import { Chart } from "./core";
 
 export function Intake() {
@@ -17,7 +17,7 @@ export function Intake() {
   const pending = srcs.data?.filter((s) => s.status === "received") ?? [];
   return (
     <>
-      <h1>{t("intake", lang)}</h1>
+      <PageHead title={t("intake", lang)} desc={t("intakeDesc", lang)} />
       <h2>Receive a new policy version</h2>
       {admin ? (
         <form className="card form" onSubmit={(e) => { e.preventDefault(); act.run(() => post("/intake/sources", src ? { framework: "DADM", version: src, official: src } : { framework: "DADM", version: ver, text }), (r) => r.note ?? `${r.changes.length} clause changes, ${r.drafts.length} drafts.`); }}>
@@ -61,8 +61,8 @@ export function Impact() {
   if (!data) return <Loading error={error} />;
   return (
     <>
-      <h1>{t("impact", lang)}</h1>
-      {data.length === 0 && <p className="muted">No impact runs yet. Approve a new policy version in Frameworks and intake.</p>}
+      <PageHead title={t("impact", lang)} desc={t("impactDesc", lang)} />
+      {data.length === 0 && <Empty>No impact runs yet. Approve a new policy version in Frameworks and intake.</Empty>}
       {data.map((r) => (
         <div className="card" key={r.id}>
           <b>Run {r.id}: {r.trigger}</b>
@@ -94,7 +94,7 @@ export function Monitoring() {
   const m = useApi(`/systems/${sys}/metrics`, [sys]);
   return (
     <>
-      <h1>{t("monitoring", lang)}</h1>
+      <PageHead title={t("monitoring", lang)} desc={t("monitoringDesc", lang)} />
       <p className="muted">Metric feeds arrive from each system's connector. Run <code>test-systems/run_pilot.py</code> to push weeks 7 to 10.</p>
       <label htmlFor="msys" className="note">System <select id="msys" value={sys} onChange={(e) => setSys(e.target.value)}>
         {systems.data?.map((s) => <option key={s.key} value={s.key}>{s.key} {s.name}</option>)}</select></label>
@@ -111,7 +111,7 @@ export function Tickets() {
   const act = useAction();
   return (
     <>
-      <h1>{t("tickets", lang)}</h1>
+      <PageHead title={t("tickets", lang)} desc={t("ticketsDesc", lang)} />
       <p className="muted">Lifecycle: opened when a result gets worse; closed automatically when the control passes; re-opened if marked resolved while still failing; on hold during an exception.</p>
       <Msg msg={act.msg} />
       {tk.data ? (

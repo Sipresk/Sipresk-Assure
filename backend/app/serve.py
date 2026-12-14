@@ -33,5 +33,15 @@ if DIST.is_dir():
 
     @site.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
-        f = DIST / path
-        return FileResponse(f if path and f.is_file() else DIST / "index.html")
+        """Serve a built file when it exists, otherwise the SPA shell.
+
+        The resolved path is checked against DIST so a crafted path such as
+        ../../etc/passwd cannot read outside the built web app.
+        """
+        index = DIST / "index.html"
+        if not path:
+            return FileResponse(index)
+        f = (DIST / path).resolve()
+        if f.is_file() and f.is_relative_to(DIST.resolve()):
+            return FileResponse(f)
+        return FileResponse(index)

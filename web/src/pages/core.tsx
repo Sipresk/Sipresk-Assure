@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { post } from "../api";
 import { t } from "../i18n";
-import { Bar, Loading, Msg, Pill, useAction, useApi, useApp } from "../ui";
+import { Bar, Empty, Loading, Msg, PageHead, Pill, useAction, useApi, useApp } from "../ui";
 
 export function Dashboard() {
   const { lang, go } = useApp();
@@ -9,7 +9,7 @@ export function Dashboard() {
   if (!data) return <Loading error={error} />;
   return (
     <>
-      <h1>{t("dashboard", lang)}</h1>
+      <PageHead title={t("dashboard", lang)} desc={t("dashboardDesc", lang)} />
       <div className="tiles">
         <div className="tile"><b>{data.systems.length}</b><span>{t("systemsCount", lang)}</span></div>
         <div className="tile"><b>{data.score}%</b><span>{t("score", lang)}</span></div>
@@ -21,7 +21,7 @@ export function Dashboard() {
       <h2>{t("alerts", lang)}</h2>
       {data.alerts.length ? (
         <ul className="list">{data.alerts.map((a: any, i: number) => <li key={i}><span className={`tag ${a.severity}`}>{a.severity}</span> {lang === "fr" ? a.fr : a.en}</li>)}</ul>
-      ) : <p className="muted">No alerts.</p>}
+      ) : <Empty>No alerts at the moment.</Empty>}
     </>
   );
 }
@@ -55,7 +55,7 @@ export function Systems() {
   };
   return (
     <>
-      <h1>{t("systems", lang)}</h1>
+      <PageHead title={t("systems", lang)} desc={t("systemsDesc", lang)} />
       <SystemsTable rows={data} onOpen={(k) => go("system", k)} />
       <h2>Register a new AI system</h2>
       {me.permissions.includes("system.register") ? (
@@ -83,9 +83,8 @@ export function SystemDetail({ id }: { id: string }) {
   const docControls = data.findings.filter((f: any) => f.state !== "na").map((f: any) => f.control);
   return (
     <>
-      <p><a href="#systems" onClick={(e) => { e.preventDefault(); go("systems"); }}>&larr; All systems</a></p>
-      <h1>{data.key} · {data.name}</h1>
-      <p className="muted">{data.intent}</p>
+      <PageHead title={`${data.key} · ${data.name}`} desc={data.intent}
+        crumb={{ label: "All systems", onClick: () => go("systems") }} />
       <div className="cols">
         <div className="card"><table><tbody>
           {[["Owner", data.owner], ["Group", data.group], ["Status", data.status], ["Funding", data.funding], ["Client", data.client],
@@ -129,7 +128,7 @@ export function SystemDetail({ id }: { id: string }) {
 }
 
 export function Chart({ s, thr }: { s: any[]; thr: number | null }) {
-  if (!s.length) return <div className="card muted">No metric data yet.</div>;
+  if (!s.length) return <Empty>No metric data yet.</Empty>;
   const W = 520, H = 170, p = { l: 34, r: 10, t: 10, b: 24 }, lo = 0.5, hi = 1.0;
   const x = (i: number) => p.l + (i * (W - p.l - p.r)) / Math.max(1, s.length - 1);
   const y = (v: number) => p.t + ((hi - Math.max(lo, v)) / (hi - lo)) * (H - p.t - p.b);
@@ -167,7 +166,7 @@ export function Findings() {
   const { data, error } = useApi<any[]>(`/findings${state ? `?state=${state}` : ""}`, [state]);
   return (
     <>
-      <h1>{t("findings", lang)}</h1>
+      <PageHead title={t("findings", lang)} desc={t("findingsDesc", lang)} />
       <label htmlFor="fstate" className="note">Filter <select id="fstate" value={state} onChange={(e) => setState(e.target.value)}>
         <option value="">All</option>{["met", "partial", "unable", "notmet", "na"].map((s) => <option key={s} value={s}>{t(s, lang)}</option>)}</select></label>
       {data ? <FindingTable rows={data} showSystem /> : <Loading error={error} />}
@@ -185,11 +184,11 @@ export function Review() {
   const canExc = me.permissions.includes("exception.grant");
   return (
     <>
-      <h1>{t("review", lang)}</h1>
-      <p className="muted">Findings arrive here when confidence is below 0.60 or the result is not met, partially met or unable to determine.</p>
+      <PageHead title={t("review", lang)}
+        desc="Findings arrive here when confidence is below 0.60 or the result is not met, partially met or unable to determine." />
       {!canReview && <p className="locked">Your role cannot review findings.</p>}
       <Msg msg={act.msg} />
-      {data.length === 0 && <p className="muted">The queue is empty.</p>}
+      {data.length === 0 && <Empty>The review queue is empty. Nothing is waiting on you.</Empty>}
       {data.map((f) => {
         const c = choice[f.key] ?? { s: f.state, n: "" };
         return (
