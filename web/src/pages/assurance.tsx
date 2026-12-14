@@ -190,17 +190,27 @@ export function AiModel() {
   const d = useApi<any>(`/llm?check=${check}`, [check]);
   const act = useAction();
   const admin = me.permissions.includes("settings.manage");
+  const inUse = d.data?.models?.find((m: any) => m.selected);
   return (
     <>
       <PageHead title={t("aimodel", lang)} desc={t("aimodelDesc", lang)} />
-      <p className="muted">The model that drafts requirements and judges evidence. Every finding records the model that produced it. Each model runs on its own vLLM server in Canada. Start one with <code>scripts/serve-model.sh &lt;key&gt;</code>.</p>
+      <p className="muted">The model that drafts requirements and judges evidence. Every finding records the model that produced it. The listed vLLM models run on your own servers; start one with <code>scripts/serve-model.sh &lt;key&gt;</code>. Rows marked <b>Hosted</b> are third-party APIs: the text leaves your network, so they are capped at UNCLASSIFIED and the privacy guard removes personal data first.</p>
       {d.data ? <>
         <p>Mode: <b>{d.data.mode}</b>{d.data.mode === "mock" && " (offline rules; the choice below applies when the server runs with AIGOV_LLM_MODE=remote)"}.
-          {d.data.fixed_by_environment && " The server fixes the model with AIGOV_LLM_PRESET."}</p>
-        <div className="tbl"><table><thead><tr><th></th><th>Key</th><th>Model</th><th>GPUs</th><th>Server</th><th>Note</th>{check && <th>Answers</th>}<th></th></tr></thead>
+          {d.data.fixed_by_environment && " The server fixes the model with AIGOV_LLM_PRESET, so it cannot be changed here."}</p>
+        {inUse?.hosted && (
+          <p className="locked">
+            In use: {inUse.name}. This is a third-party API, so evidence text leaves your network.
+            Assessments are capped at {inUse.max_classification ?? "UNCLASSIFIED"}.
+          </p>
+        )}
+        <div className="tbl"><table><thead><tr><th></th><th>Key</th><th>Model</th><th>Hosting</th><th>GPUs</th><th>Server</th><th>Note</th>{check && <th>Answers</th>}<th></th></tr></thead>
           <tbody>{d.data.models.map((m: any) => <tr key={m.key}>
             <td>{m.selected ? <span className="tag">In use</span> : ""}</td><td className="mono">{m.key}</td>
             <td>{m.name}<div className="mono muted">{m.model}{m.gated ? " · licence gate" : ""}</div></td>
+            <td>{m.hosted
+              ? <><span className="tag High">Hosted</span>{m.max_classification && <div className="note">max {m.max_classification}</div>}</>
+              : <><span className="tag closed">On your network</span>{m.max_classification && <div className="note">max {m.max_classification}</div>}</>}</td>
             <td>{m.gpus ?? ""}</td><td className="mono">{m.base_url}</td><td>{m.note}</td>
             {check && <td>{m.reachable === undefined ? "n/a" : m.reachable ? "yes" : "no"}</td>}
             <td>{admin && !m.selected && !d.data.fixed_by_environment &&

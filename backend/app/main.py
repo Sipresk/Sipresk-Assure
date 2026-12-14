@@ -494,7 +494,8 @@ def llm_models(check: bool = False, user: CurrentUser = Depends(get_user)):
         m = llm.models.resolve(k)
         if k == "custom" and s.llm_preset != "custom":
             continue
-        item = {k2: m.get(k2) for k2 in ("key", "name", "model", "base_url", "gpus", "gated", "note")}
+        item = {k2: m.get(k2) for k2 in ("key", "name", "model", "base_url", "gpus", "gated", "note",
+                                         "hosted", "max_classification")}
         item["selected"] = k == cur
         if check and s.llm_mode != "mock":
             item["reachable"] = llm.models.reachable(m)

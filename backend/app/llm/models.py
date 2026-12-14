@@ -28,8 +28,28 @@ def keys() -> list[str]:
 def resolve(key: str) -> dict:
     s = get_settings()
     if key == "custom":
-        return {"key": "custom", "name": s.llm_model, "model": s.llm_model, "base_url": s.llm_base_url, "gpus": None,
-                "gated": None, "note": "Set by AIGOV_LLM_MODEL and AIGOV_LLM_BASE_URL."}
+        url = s.llm_base_url or ""
+        # Anything that is not a server on this network is a hosted API: the text leaves the
+        # department. Name it so the AI model page can say so instead of showing a bare URL.
+        host = url.split("//", 1)[-1].split("/", 1)[0].split(":", 1)[0].lower()
+        local = (not host) or host in {"localhost", "127.0.0.1", "::1", "host.docker.internal"} \
+            or host.endswith(".local") or host.endswith(".internal")
+        vendor = {"api.groq.com": "Groq", "api.openai.com": "OpenAI", "api.anthropic.com": "Anthropic",
+                  "api.mistral.ai": "Mistral", "api.together.xyz": "Together AI",
+                  "api.cohere.ai": "Cohere", "openrouter.ai": "OpenRouter"}.get(host)
+        if local:
+            name = s.llm_model
+            note = "Set by AIGOV_LLM_MODEL and AIGOV_LLM_BASE_URL."
+        else:
+            where = vendor or host
+            name = f"{s.llm_model} ({where})"
+            note = (f"Reached over the internet at {where}, so the text leaves your network. Set by "
+                    f"AIGOV_LLM_BASE_URL and AIGOV_LLM_MODEL. The privacy guard still removes "
+                    f"personal data first. Confirm your department's policy before using it.")
+        return {"key": "custom", "name": name, "model": s.llm_model, "base_url": url, "gpus": None,
+                "gated": None, "hosted": not local, "vendor": vendor or (None if local else host),
+                "max_classification": s.llm_max_classification if local else "UNCLASSIFIED",
+                "note": note}
     p = presets()["models"].get(key)
     if not p:
         raise ValueError(f"Unknown model {key}. Choose one of: {', '.join(keys())}")
