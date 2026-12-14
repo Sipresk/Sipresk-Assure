@@ -3,7 +3,7 @@ import pytest
 
 from app.config import get_settings
 
-from .conftest import H
+from conftest import H
 
 PW = "test-demo-password"
 
