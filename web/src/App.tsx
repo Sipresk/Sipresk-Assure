@@ -43,7 +43,22 @@ export default function App() {
   const [contact, setContact] = useState("info@sipresk.ca");
   const [gateOn, setGateOn] = useState(false);
 
-  useEffect(() => { api("/me").then((m) => { setMe(m); setLang(m.language === "fr" ? "fr" : "en"); setErr(null); }).catch((e) => setErr(e.message)); }, [user]);
+  useEffect(() => {
+    api("/me")
+      .then((m) => { setMe(m); setLang(m.language === "fr" ? "fr" : "en"); setErr(null); })
+      .catch((e) => {
+        // The browser may remember a write role from an earlier visit, or the password may have
+        // changed. Never strand the visitor: fall back to the read-only role and carry on.
+        if (e?.status === 401 && currentUser() !== READONLY_USER) {
+          setDemoPassword("");
+          setCurrentUser(READONLY_USER);
+          setUser(READONLY_USER);
+          setErr(null);
+          return;
+        }
+        setErr(e.message);
+      });
+  }, [user]);
   useEffect(() => { api("/health").then((h: any) => { setGateOn(!!h.demo_gate); if (h.demo_contact) setContact(h.demo_contact); }).catch(() => {}); }, []);
 
   useEffect(() => { const h = () => setRoute(readHash()); addEventListener("hashchange", h); return () => removeEventListener("hashchange", h); }, []);
@@ -58,6 +73,10 @@ export default function App() {
     if (u === user) return;
     if (!gateOn || READONLY_USERS.has(u) || demoPassword()) { setCurrentUser(u); setUser(u); refresh(); return; }
     setPw(""); setPwErr(null); setGate({ want: u });
+  };
+  const cancelGate = () => {
+    setGate(null); setPwErr(null); setPw("");
+    if (user !== READONLY_USER) { setCurrentUser(READONLY_USER); setUser(READONLY_USER); refresh(); }
   };
   const submitGate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -156,13 +175,15 @@ export default function App() {
 
       {gate && (
         <div className="modal-wrap" role="dialog" aria-modal="true" aria-labelledby="gate-title"
-          onKeyDown={(e) => { if (e.key === "Escape") { setGate(null); setPwErr(null); } }}>
+          onKeyDown={(e) => { if (e.key === "Escape") cancelGate(); }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) cancelGate(); }}>
           <form className="modal" onSubmit={submitGate}>
             <h2 id="gate-title">Write access needs a password</h2>
             <p>
               The demo opens as <b>Auditor</b>, which can read everything. To try the roles that
               change data — registering a system, submitting evidence, reviewing findings — ask for
-              the demo password at <a href={`mailto:${contact}`}>{contact}</a>.
+              the demo password at <a href={`mailto:${contact}`}>{contact}</a>. You can keep browsing
+              the whole site as Auditor without one.
             </p>
             <label htmlFor="gate-pw">Demo password
               <input id="gate-pw" type="password" autoFocus value={pw} autoComplete="current-password"
@@ -170,7 +191,7 @@ export default function App() {
             </label>
             {pwErr && <p className="err">{pwErr}</p>}
             <div className="row" style={{ justifyContent: "flex-end" }}>
-              <button type="button" onClick={() => { setGate(null); setPwErr(null); }}>Stay read-only</button>
+              <button type="button" onClick={cancelGate}>Continue as Auditor</button>
               <button className="primary" type="submit" disabled={busy || !pw}>
                 {busy ? "Checking…" : `Continue as ${gate.want}`}
               </button>
