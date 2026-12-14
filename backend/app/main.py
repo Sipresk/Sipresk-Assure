@@ -496,6 +496,9 @@ def llm_models(check: bool = False, user: CurrentUser = Depends(get_user)):
             continue
         item = {k2: m.get(k2) for k2 in ("key", "name", "model", "base_url", "gpus", "gated", "note",
                                          "hosted", "max_classification")}
+        # A preset without its own ceiling inherits the one the endpoint is approved for.
+        item["max_classification"] = item["max_classification"] or s.llm_max_classification
+        item["hosted"] = bool(item["hosted"])
         item["selected"] = k == cur
         if check and s.llm_mode != "mock":
             item["reachable"] = llm.models.reachable(m)
