@@ -112,13 +112,33 @@ def select(db, key: str, who: str) -> dict:
 
 
 def reachable(m: dict, timeout: float = 1.5) -> bool:
+    return status(m, timeout)[0]
+
+
+def status(m: dict, timeout: float = 1.5) -> tuple[bool, str]:
+    """(answers, why). The reason is shown in the AI model page so "no" is not a dead end."""
     if m.get("hosted"):
-        return bool(api_key(m))  # do not call a paid API just to check; a key must be set
+        # Do not call a paid API just to check; a key must be set.
+        if api_key(m):
+            return True, "A key is set. The API itself is not called just to check."
+        env = m.get("api_key_env")
+        return False, (f"No key. Set {env} on the server." if env
+                       else "No key. Set AIGOV_LLM_API_KEY on the server.")
     try:
         r = httpx.get(f"{m['base_url']}/models", timeout=timeout)
-        return r.status_code == 200 and any(x.get("id") == m["model"] for x in r.json().get("data", []))
-    except (httpx.HTTPError, ValueError):
-        return False
+    except httpx.HTTPError:
+        return False, (f"Nothing answers at {m['base_url']}. Start it with: "
+                       f"scripts/serve-model.sh {m['key']}")
+    if r.status_code != 200:
+        return False, f"The server at {m['base_url']} answered {r.status_code}."
+    try:
+        served = [x.get("id") for x in r.json().get("data", [])]
+    except ValueError:
+        return False, f"The server at {m['base_url']} did not answer with JSON."
+    if m["model"] in served:
+        return True, "Answering."
+    return False, (f"A server is running there but serves {', '.join(served) or 'nothing'}, "
+                   f"not {m['model']}.")
 
 
 def active(settings) -> tuple[str, str]:

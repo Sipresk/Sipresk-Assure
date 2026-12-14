@@ -524,7 +524,7 @@ def llm_models(check: bool = False, user: CurrentUser = Depends(get_user)):
         item["hosted"] = bool(item["hosted"])
         item["selected"] = k == cur
         if check and s.llm_mode != "mock":
-            item["reachable"] = llm.models.reachable(m)
+            item["reachable"], item["reachable_why"] = llm.models.status(m)
         out.append(item)
     return {"mode": s.llm_mode, "selected": cur, "fixed_by_environment": bool(s.llm_preset), "models": out}
 

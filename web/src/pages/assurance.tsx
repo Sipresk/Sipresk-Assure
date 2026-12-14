@@ -212,11 +212,19 @@ export function AiModel() {
               ? <><span className="tag High">Hosted</span>{m.max_classification && <div className="note">max {m.max_classification}</div>}</>
               : <><span className="tag closed">On your network</span>{m.max_classification && <div className="note">max {m.max_classification}</div>}</>}</td>
             <td>{m.gpus ?? ""}</td><td className="mono">{m.base_url}</td><td>{m.note}</td>
-            {check && <td>{m.reachable === undefined ? "n/a" : m.reachable ? "yes" : "no"}</td>}
+            {check && <td>{m.reachable === undefined ? <span className="muted">checking…</span>
+              : <><span className={`st ${m.reachable ? "met" : "notmet"}`}>{m.reachable ? "Yes" : "No"}</span>
+                {m.reachable_why && <div className="note">{m.reachable_why}</div>}</>}</td>}
             <td>{admin && !m.selected && !d.data.fixed_by_environment &&
               <button onClick={() => act.run(() => post("/llm", { model: m.key }), (r) => `Now using ${r.model}.${r.warning ? " " + r.warning : ""}`).then(() => d.reload?.())}>Use</button>}</td>
           </tr>)}</tbody></table></div>
-        <button onClick={() => setCheck(true)}>Check which servers answer</button> <Msg msg={act.msg} />
+        <div className="row">
+          <button onClick={() => setCheck(true)} disabled={check && !d.data.models.some((m: any) => m.reachable !== undefined)}>
+            {check ? "Check again" : "Check which servers answer"}
+          </button>
+          {check && <span className="note">A hosted API counts as answering when its key is set; it is not called, so this costs nothing.</span>}
+          <Msg msg={act.msg} />
+        </div>
         {!admin && <p className="locked">Only the platform admin can change the model.</p>}
       </> : <Loading error={d.error} />}
     </>
